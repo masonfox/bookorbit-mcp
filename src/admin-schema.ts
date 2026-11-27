@@ -551,4 +551,73 @@ export const getLibraryInputShape = {
 
 // ---- maintenance (6.x) ----
 
+const maintenanceLibraryId = adminId("Library ID (from list_libraries).");
+
+/** scan_library / refresh_library_covers: POST /scanner/libraries/:id/{scan,refresh-covers}. */
+export const maintenanceLibraryInput = { libraryId: maintenanceLibraryId };
+
+/** get_scan_history: GET /scanner/libraries/:id/scan-history?limit=N. */
+export const scanHistoryInput = {
+  libraryId: maintenanceLibraryId,
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .optional()
+    .describe(
+      "Most recent scans to return, 1-50 (default 5). BookOrbit v3.10.0 returns at most 10.",
+    ),
+};
+
+/** get_metadata_fetch_failures: GET /book-metadata-fetch/failed?page&limit (one-based upstream). */
+export const metadataFetchFailuresInput = {
+  page: adminPage,
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("Failed items per page, 1-100 (default 50)."),
+};
+
+/** metadata_fetch_control actions; `retry_failed` maps to /retry-failed. */
+export const METADATA_FETCH_ACTIONS = [
+  "run",
+  "pause",
+  "resume",
+  "cancel",
+  "retry_failed",
+] as const;
+
+/** metadata_fetch_control: POST /book-metadata-fetch/{run[/:libraryId],pause,resume,cancel,retry-failed}. */
+export const metadataFetchControlInput = {
+  action: z
+    .enum(METADATA_FETCH_ACTIONS)
+    .describe(
+      "run queues eligible books (all libraries, or one with libraryId); pause/resume the queue; cancel drops pending items; retry_failed requeues failed items.",
+    ),
+  libraryId: adminId(
+    "Only with action run: limit the run to this library (from list_libraries).",
+  ).optional(),
+  ignoreCache: z
+    .boolean()
+    .optional()
+    .describe(
+      "Only with action run: true skips cached provider answers and queries providers again.",
+    ),
+};
+
+/** write_metadata_to_files: POST /libraries/:id/write-metadata-to-files?dryRun=<bool> (SSE). */
+export const writeMetadataToFilesInput = {
+  libraryId: maintenanceLibraryId,
+  dryRun: z
+    .boolean()
+    .default(true)
+    .describe(
+      "true (default) reports what would be written without touching files; false rewrites the library's book files.",
+    ),
+};
+
 // ---- api escape hatch (7.x) ----
