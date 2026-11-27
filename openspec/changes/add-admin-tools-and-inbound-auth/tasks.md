@@ -101,13 +101,13 @@
 
   Verify that the README renders and that the compose snippet passes `docker compose config` if Docker is available locally (otherwise note it was skipped).
 
-- [ ] 8.2 Update the `CLAUDE.md` Scope section with fork notes (admin tools, inbound auth, new files, merge-from-upstream guidance) and the new tool counts. Verify that the text matches the registered tool counts reported by a test.
+- [x] 8.2 Update the `CLAUDE.md` Scope section with fork notes (admin tools, inbound auth, new files, merge-from-upstream guidance) and the new tool counts. Verify that the text matches the registered tool counts reported by a test.
 - [ ] 8.3 Bump the version to `0.4.0-fox.1` in `package.json`, `package-lock.json` and `src/version.ts`. Verify that `get_server_info` and the server-info test report it.
 - [ ] 8.4 Add `.github/workflows/ghcr.yml` (repository guard `github.repository == 'masonfox/bookorbit-mcp'`, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.
 
 ## 9. Integration and delivery
 
-- [ ] 9.1 Run a protocol-level check: with the built server, admin on and a fake upstream, `tools/list` over HTTP with a Bearer token shows every admin tool, and admin off shows exactly the upstream count. Verify with a test in `test/mcp-protocol.test.ts` or `test/admin-gating.test.ts`.
+- [x] 9.1 Run a protocol-level check: with the built server, admin on and a fake upstream, `tools/list` over HTTP with a Bearer token shows every admin tool, and admin off shows exactly the upstream count. Verify with a test in `test/mcp-protocol.test.ts` or `test/admin-gating.test.ts`.
 - [ ] 9.2 Run all five checks (`format:check`, `lint`, `typecheck`, `test`, `build`). Verify that all pass, and report the test count (267 plus the new ones).
 - [ ] 9.3 Audit the diff for secrets and real data: no `.env`, `bok_` keys, tokens or real library titles; fixtures are synthetic. Verify with `git diff upstream/main --stat` and `git grep -nE "bok_[0-9A-Za-z]{10}|foxnas"` returning nothing sensitive.
 - [ ] 9.4 Make small, logical commits per group locally. Once `origin` exists, push `admin-tools` to it and open a PR against `masonfox/bookorbit-mcp:main` (`gh pr create --repo masonfox/bookorbit-mcp --base main`). Verify that the PR URL resolves and its base repo is `masonfox/bookorbit-mcp`, not upstream.

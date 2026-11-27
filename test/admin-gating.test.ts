@@ -1,6 +1,11 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { SERVER_INSTRUCTIONS } from "../src/build-server.js";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { buildServer, SERVER_INSTRUCTIONS } from "../src/build-server.js";
+import { createMcpHttpHandler } from "../src/http-server.js";
 import { ADMIN_INSTRUCTIONS } from "../src/admin-tools.js";
 import type { BookService } from "../src/book-service.js";
 import { registerTools } from "../src/tools.js";
@@ -8,6 +13,10 @@ import { adminRecordingClient, adminTools, connectServer, json } from "./helpers
 
 /** Upstream v0.4.0 advertises 60 tools. */
 const UPSTREAM_TOOL_COUNT = 60;
+
+/** Admin tools registered with BOOKORBIT_ADMIN_TOOLS on; CLAUDE.md quotes these counts. */
+const ADMIN_TOOL_COUNT = 29;
+const ADMIN_WRITE_TOOL_COUNT = 17;
 
 /** The names upstream's `registerTools` registers, without the fork's admin tools. */
 function upstreamToolNames(): string[] {
@@ -52,4 +61,56 @@ test("admin on: upstream tools plus every admin tool, and the instructions adden
   assert.ok(instructions.startsWith(SERVER_INSTRUCTIONS));
   assert.ok(instructions.endsWith(ADMIN_INSTRUCTIONS));
   assert.equal(instructions, `${SERVER_INSTRUCTIONS} ${ADMIN_INSTRUCTIONS}`);
+});
+
+// ---- 9.1: protocol-level check over Streamable HTTP with inbound auth ----
+
+const HTTP_AUTH_TOKEN = "0123456789abcdef".repeat(4);
+
+async function listToolsOverHttp(t: TestContext, admin: boolean) {
+  const { client, requests } = adminRecordingClient(() => json({}));
+  const server = createServer(
+    createMcpHttpHandler(() => buildServer(client, {} as BookService, { admin }), {
+      authToken: HTTP_AUTH_TOKEN,
+    }),
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const { port } = server.address() as AddressInfo;
+  const mcp = new Client({ name: "admin-http-check", version: "1" });
+  await mcp.connect(
+    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${HTTP_AUTH_TOKEN}` } },
+    }),
+  );
+  t.after(() => mcp.close());
+  const { tools } = await mcp.listTools();
+  return { names: tools.map((tool) => tool.name), requests };
+}
+
+test("over HTTP with a Bearer token, admin on lists every admin tool", async (t) => {
+  const { names, requests } = await listToolsOverHttp(t, true);
+  const adminNames = adminTools(() => json({})).names;
+  assert.ok(adminNames.length > 0);
+  for (const name of adminNames) assert.ok(names.includes(name), `missing ${name}`);
+  assert.equal(names.length, UPSTREAM_TOOL_COUNT + adminNames.length);
+  assert.equal(requests.length, 0);
+});
+
+test("over HTTP with a Bearer token, admin off lists exactly the upstream tools", async (t) => {
+  const { names } = await listToolsOverHttp(t, false);
+  assert.equal(names.length, UPSTREAM_TOOL_COUNT);
+  assert.deepEqual([...names].sort(), [...upstreamToolNames()].sort());
+});
+
+test("admin tool counts by kind (reported for CLAUDE.md)", () => {
+  const { names, configs } = adminTools(() => json({}));
+  const writes = names.filter((name) =>
+    configs.get(name)!.description?.startsWith("WRITE:"),
+  );
+  assert.equal(names.length, ADMIN_TOOL_COUNT);
+  assert.equal(writes.length, ADMIN_WRITE_TOOL_COUNT);
 });
