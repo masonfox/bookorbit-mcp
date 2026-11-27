@@ -17,6 +17,7 @@
   - return 404 for `/mcp/*` when no token is set
 
   Verify with the 2.4 tests.
+
 - [ ] 2.3 Wire `src/http.ts`: pass the token to the handler, print "inbound auth enabled" or the unauthenticated warning on stderr, and keep the ready line at `/mcp` with no token. Verify by running `MCP_AUTH_TOKEN=<64 hex> node --import tsx src/http.ts` with a dummy `BOOKORBIT_URL` and API key, and checking that stderr contains no token text.
 - [ ] 2.4 Add tests to `test/http-server.test.ts` covering:
   - no credentials → 401 + `WWW-Authenticate`
@@ -43,6 +44,7 @@
   - a write is sent once on 502 and raises `WriteNotConfirmedError`
   - a PUT body is JSON
   - a caller signal aborts the request
+
 - [ ] 3.4 Create `src/admin-sse.ts` with `readSseEvents` (parse `data:` lines, multi-line data, CRLF, comments, `until` predicate, max events, abort). Verify with unit tests on synthetic SSE byte streams split across chunks.
 - [ ] 3.5 Add shared helpers in `src/admin-tools.ts`: `capText` (60k characters with a truncation note), admin annotation presets, and an `adminWriteGuard` that reuses upstream's `writeGuard` semantics. Verify with unit tests for truncation and for the unconfirmed-note text.
 
@@ -98,6 +100,7 @@
   - the connector URL `https://<host>/mcp/<MCP_AUTH_TOKEN>`
 
   Verify that the README renders and that the compose snippet passes `docker compose config` if Docker is available locally (otherwise note it was skipped).
+
 - [ ] 8.2 Update the `CLAUDE.md` Scope section with fork notes (admin tools, inbound auth, new files, merge-from-upstream guidance) and the new tool counts. Verify that the text matches the registered tool counts reported by a test.
 - [ ] 8.3 Bump the version to `0.4.0-fox.1` in `package.json`, `package-lock.json` and `src/version.ts`. Verify that `get_server_info` and the server-info test report it.
 - [ ] 8.4 Add `.github/workflows/ghcr.yml` (fork-only guard, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.

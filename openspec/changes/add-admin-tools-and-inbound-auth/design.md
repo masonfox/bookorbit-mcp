@@ -31,11 +31,13 @@
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Keep upstream merges cheap. New behavior goes in new files, and edits to existing files are small additions in clearly marked blocks.
 - Change nothing observable when `MCP_AUTH_TOKEN` and `BOOKORBIT_ADMIN_TOOLS` are unset, apart from the stderr warning.
 - Reuse the existing write semantics (`sendWrite`, `writeGuard`) rather than inventing a second error model.
 
 **Non-Goals:**
+
 - OAuth or Cloudflare Access integration. The shared secret is the only inbound auth.
 - Selection by query or `selectAll` for Book Dock or bulk book actions.
 - Dedicated tools for clean/sweep maintenance endpoints, `/jobs`, `/api-keys`, or the Book Dock settings, uploads and library-dock admin. `api_write` covers what an API key may call.
@@ -50,7 +52,7 @@
    - Create `admin-tools` from `upstream/main` and cherry-pick the OpenSpec scaffolding commit onto it, so the PR carries the plan alongside the code.
    - Leave the old local-only `HEAD` history alone.
 
-   *Alternative:* clone fresh elsewhere and copy `openspec/` over. That was rejected because it orphans this working directory.
+   _Alternative:_ clone fresh elsewhere and copy `openspec/` over. That was rejected because it orphans this working directory.
 
 2. **Auth check inside `createMcpHttpHandler`.**
    - Add an optional second parameter, `{ authToken?: string }`.
@@ -61,7 +63,7 @@
    - Unauthorized requests get `rpcError(res, 401, -32001, "Unauthorized: …")` plus `WWW-Authenticate: Bearer`.
    - `/mcp/*` returns 404 when no token is configured, which keeps upstream behavior.
 
-   *Alternative:* a wrapper handler in `http.ts`. Rejected because tests target `createMcpHttpHandler` directly and path routing already lives there.
+   _Alternative:_ a wrapper handler in `http.ts`. Rejected because tests target `createMcpHttpHandler` directly and path routing already lives there.
 
 3. **Config.** Add `loadInboundAuthConfig(env)` and `loadAdminToolsFlag(env)` to `config.ts` as new exports, leaving `loadConfig` and `loadHttpConfig` untouched. `http.ts` logs either "inbound auth enabled" or the unauthenticated warning, and the ready line stays `http://host:port/mcp`. `server.ts` (stdio) reads only the admin flag, since inbound auth is HTTP-only.
 

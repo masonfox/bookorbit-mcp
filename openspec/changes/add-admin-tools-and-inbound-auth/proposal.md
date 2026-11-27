@@ -21,6 +21,7 @@ No breaking changes: every addition is opt-in through env vars.
 ## Capabilities
 
 ### New Capabilities
+
 - `http-inbound-auth`: shared-secret bearer/path-token authentication for the Streamable HTTP endpoint, with its configuration validation and logging rules.
 - `admin-tool-gating`: the opt-in switch for the admin tool surface and the conventions every admin tool follows (WRITE labelling, annotations, no retries, unconfirmed-outcome notes, bounded output).
 - `book-metadata-admin`: editing, locking, previewing and refreshing book metadata, single and bulk.
@@ -29,6 +30,7 @@ No breaking changes: every addition is opt-in through env vars.
 - `api-escape-hatch`: the generated route catalog and the guarded generic request tools.
 
 ### Modified Capabilities
+
 <!-- None: the project has no existing specs. Upstream behavior is preserved when the new env vars are unset. -->
 
 ## Impact
