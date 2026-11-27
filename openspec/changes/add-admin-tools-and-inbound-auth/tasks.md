@@ -32,9 +32,9 @@
 
 ## 3. Admin gating and client surface
 
-- [ ] 3.1 Add `loadAdminToolsFlag(env)` to `src/config.ts`, accepting true/1/yes/on and false/0/no/off/empty and rejecting anything else. Verify with `test/config.test.ts` cases.
-- [ ] 3.2 Change `buildServer(client, service, opts = {})` so that `opts.admin` calls `registerAdminTools` and appends `ADMIN_INSTRUCTIONS`. Create `src/admin-tools.ts` with an empty `registerAdminTools` and the `ADMIN_INSTRUCTIONS` constant (under 400 characters). Wire the flag in `src/http.ts` and `src/server.ts`. Verify with a test that the default `tools/list` equals the upstream set and the instructions are unchanged, and that admin on appends the addendum.
-- [ ] 3.3 In `src/bookorbit-client.ts`:
+- [x] 3.1 Add `loadAdminToolsFlag(env)` to `src/config.ts`, accepting true/1/yes/on and false/0/no/off/empty and rejecting anything else. Verify with `test/config.test.ts` cases.
+- [x] 3.2 Change `buildServer(client, service, opts = {})` so that `opts.admin` calls `registerAdminTools` and appends `ADMIN_INSTRUCTIONS`. Create `src/admin-tools.ts` with an empty `registerAdminTools` and the `ADMIN_INSTRUCTIONS` constant (under 400 characters). Wire the flag in `src/http.ts` and `src/server.ts`. Verify with a test that the default `tools/list` equals the upstream set and the instructions are unchanged, and that admin on appends the addendum.
+- [x] 3.3 In `src/bookorbit-client.ts`:
   - make `rawFetch` use `init.signal ?? AbortSignal.timeout(30_000)`
   - widen `sendWrite` to accept `PUT` and an optional headers/signal extra
   - add a marked `// ---- fork: admin API surface ----` section with `adminRead`, `adminWrite` and `adminStream`
@@ -45,8 +45,8 @@
   - a PUT body is JSON
   - a caller signal aborts the request
 
-- [ ] 3.4 Create `src/admin-sse.ts` with `readSseEvents` (parse `data:` lines, multi-line data, CRLF, comments, `until` predicate, max events, abort). Verify with unit tests on synthetic SSE byte streams split across chunks.
-- [ ] 3.5 Add shared helpers in `src/admin-tools.ts`: `capText` (60k characters with a truncation note), admin annotation presets, and an `adminWriteGuard` that reuses upstream's `writeGuard` semantics. Verify with unit tests for truncation and for the unconfirmed-note text.
+- [x] 3.4 Create `src/admin-sse.ts` with `readSseEvents` (parse `data:` lines, multi-line data, CRLF, comments, `until` predicate, max events, abort). Verify with unit tests on synthetic SSE byte streams split across chunks.
+- [x] 3.5 Add shared helpers in `src/admin-tools.ts`: `capText` (60k characters with a truncation note), admin annotation presets, and an `adminWriteGuard` that reuses upstream's `writeGuard` semantics. Verify with unit tests for truncation and for the unconfirmed-note text.
 
 ## 4. Metadata editing tools
 

@@ -100,6 +100,31 @@ export function loadHttpConfig(env: NodeJS.ProcessEnv = process.env): HttpConfig
   return { host, port };
 }
 
+export interface InboundAuthConfig {
+  /** Shared secret for `/mcp`; undefined means inbound auth is off. */
+  authToken?: string;
+}
+
+/** Allowed inbound token shape: at least 32 URL-safe characters. */
+export const INBOUND_TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,}$/;
+
+/**
+ * Inbound auth for HTTP mode (`MCP_AUTH_TOKEN`). Empty or whitespace-only
+ * means unset. Error messages never include the value.
+ */
+export function loadInboundAuthConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): InboundAuthConfig {
+  const authToken = env.MCP_AUTH_TOKEN?.trim() || undefined;
+  if (authToken && !INBOUND_TOKEN_PATTERN.test(authToken)) {
+    throw new Error(
+      "MCP_AUTH_TOKEN must be at least 32 characters of A-Z, a-z, 0-9, '_' or '-'. " +
+        "Generate one with: openssl rand -hex 32",
+    );
+  }
+  return { authToken };
+}
+
 const AUTH_VARIABLE: Record<AuthMode, string> = {
   api_key: "BOOKORBIT_API_KEY",
   token: "BOOKORBIT_TOKEN",
@@ -112,5 +137,23 @@ export function authNotice(config: AppConfig): string | undefined {
   return (
     `bookorbit-mcp: authenticating with ${AUTH_VARIABLE[config.authMode]}; ` +
     `ignoring ${config.ignoredAuthVariables.join(", ")}.`
+  );
+}
+
+const ADMIN_FLAG_ON = new Set(["true", "1", "yes", "on"]);
+const ADMIN_FLAG_OFF = new Set(["", "false", "0", "no", "off"]);
+
+/**
+ * Admin tool switch (`BOOKORBIT_ADMIN_TOOLS`), off by default. Accepts
+ * true/1/yes/on and false/0/no/off/empty (trimmed, case-insensitive); any
+ * other value stops startup.
+ */
+export function loadAdminToolsFlag(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = (env.BOOKORBIT_ADMIN_TOOLS ?? "").trim().toLowerCase();
+  if (ADMIN_FLAG_ON.has(value)) return true;
+  if (ADMIN_FLAG_OFF.has(value)) return false;
+  throw new Error(
+    "BOOKORBIT_ADMIN_TOOLS must be one of true, 1, yes, on (enable) or " +
+      "false, 0, no, off or empty (disable).",
   );
 }
