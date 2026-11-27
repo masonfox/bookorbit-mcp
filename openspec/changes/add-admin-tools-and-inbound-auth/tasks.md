@@ -2,7 +2,7 @@
 
 ## 1. Repository, branch and baseline
 
-- [ ] 1.1 Add `upstream` (`joshstrange/bookorbit-mcp`) and fetch it. Once the user has created the standalone repo `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork), add it as `origin` and fetch it. Verify with `git remote -v` and `gh repo view masonfox/bookorbit-mcp`.
+- [x] 1.1 Add `upstream` (`joshstrange/bookorbit-mcp`) and fetch it. Once the user has created the standalone repo `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork), add it as `origin` and fetch it. Verify with `git remote -v` and `gh repo view masonfox/bookorbit-mcp`.
 - [x] 1.2 Create branch `admin-tools` from `upstream/main` and cherry-pick the OpenSpec scaffolding commit (`445bbe8`) and this change's planning files onto it. Verify that `git log` shows upstream history plus the OpenSpec commits, and that `openspec status --change add-admin-tools-and-inbound-auth` still resolves.
 - [x] 1.3 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` before any change. Verify that all five pass and that 267 tests pass, and record the baseline.
 - [x] 1.4 Clone BookOrbit `v3.10.0` (`--depth 1`) to a scratch directory outside the repo for the generator and DTO reference. Verify that `server/src/modules/book-dock/book-dock.controller.ts` exists there.
@@ -110,7 +110,7 @@
 - [x] 9.1 Run a protocol-level check: with the built server, admin on and a fake upstream, `tools/list` over HTTP with a Bearer token shows every admin tool, and admin off shows exactly the upstream count. Verify with a test in `test/mcp-protocol.test.ts` or `test/admin-gating.test.ts`.
 - [x] 9.2 Run all five checks (`format:check`, `lint`, `typecheck`, `test`, `build`). Verify that all pass, and report the test count (267 plus the new ones).
 - [x] 9.3 Audit the diff for secrets and real data: no `.env`, `bok_` keys, tokens or real library titles; fixtures are synthetic. Verify with `git diff upstream/main --stat` and `git grep -nE "bok_[0-9A-Za-z]{10}|foxnas"` returning nothing sensitive.
-- [ ] 9.4 Make small, logical commits per group locally. Once `origin` exists, push `admin-tools` to it and open a PR against `masonfox/bookorbit-mcp:main` (`gh pr create --repo masonfox/bookorbit-mcp --base main`). Verify that the PR URL resolves and its base repo is `masonfox/bookorbit-mcp`, not upstream.
+- [x] 9.4 Make small, logical commits per group locally. Once `origin` exists, push `admin-tools` to it and open a PR against `masonfox/bookorbit-mcp:main` (`gh pr create --repo masonfox/bookorbit-mcp --base main`). Verify that the PR URL resolves and its base repo is `masonfox/bookorbit-mcp`, not upstream.
 
 ## Workflow follow-up
 
