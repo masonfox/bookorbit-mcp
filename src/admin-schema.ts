@@ -621,3 +621,72 @@ export const writeMetadataToFilesInput = {
 };
 
 // ---- api escape hatch (7.x) ----
+// Paths are checked by checkPath in admin-routes.ts (design decision 9); the
+// schemas only bound sizes and shapes.
+
+export const API_ROUTE_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+export const API_WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"] as const;
+
+const apiPath = z
+  .string()
+  .min(1)
+  .max(2000)
+  .describe(
+    "Path relative to /api/v1 starting with '/', e.g. /libraries/2 (a leading /api/v1 is stripped). " +
+      "No query string, fragment, '..' or full URL; put query parameters in `query`.",
+  );
+
+const apiQueryScalar = z.union([z.string(), z.number(), z.boolean()]);
+
+/** Query parameters; an array value is sent as repeated keys (`?id=1&id=2`). */
+const apiQuery = z
+  .record(z.union([apiQueryScalar, z.array(apiQueryScalar).max(200)]))
+  .optional()
+  .describe(
+    "Query parameters, e.g. { page: 0, size: 20 }; an array is sent as repeated keys (id=1&id=2).",
+  );
+
+/** list_api_routes: searches the committed v3.10.0 catalog in memory. */
+export const listApiRoutesInputShape = {
+  search: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Case-insensitive substring of the path or handler name, e.g. series."),
+  method: z.enum(API_ROUTE_METHODS).optional().describe("Only routes with this method."),
+  prefix: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Only paths starting with this prefix, e.g. /book-dock."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Routes to return, 1-200 (default 50)."),
+};
+
+/** api_get: GET, or a bodiless POST to a route the catalog marks read-safe. */
+export const apiGetInputShape = {
+  path: apiPath,
+  query: apiQuery,
+  method: z
+    .enum(["GET", "POST"])
+    .optional()
+    .describe(
+      "GET (default), or POST with no body only for routes marked readKeySafe in list_api_routes.",
+    ),
+};
+
+/** api_write: one POST/PUT/PATCH/DELETE, sent once with an optional JSON body. */
+export const apiWriteInputShape = {
+  method: z.enum(API_WRITE_METHODS).describe("HTTP method."),
+  path: apiPath,
+  query: apiQuery,
+  body: z
+    .unknown()
+    .optional()
+    .describe("JSON request body (omit to send none). Check the route's DTO first."),
+};

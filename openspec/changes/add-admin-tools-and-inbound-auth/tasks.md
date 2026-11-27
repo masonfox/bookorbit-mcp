@@ -50,10 +50,10 @@
 
 ## 4. Metadata editing tools
 
-- [ ] 4.1 In `src/admin-schema.ts`, add the `updateBookMetadata` shape (typed common fields plus passthrough), the `BOOK_METADATA_LOCK_FIELDS` tuple pinned to v3.10.0, the bulk-edit `fields` strict schema with an add/remove non-empty refinement, and the bookId limits (50 and 200). Verify with schema unit tests.
-- [ ] 4.2 Register `update_book_metadata`, `set_metadata_locks`, `preview_metadata_refresh` and `refresh_book_metadata`, with descriptions noting locked fields and that a read-only key gets 403 on preview. Verify with `test/admin-metadata.test.ts`, which records the method, path, query and body for each and checks the annotations and `WRITE:` prefixes.
-- [ ] 4.3 Register `bulk_edit_metadata`. Verify with tests for the body shape, more than 50 IDs rejected, an empty add rejected, unknown fields rejected, and a 502 producing an unconfirmed note after a single request.
-- [ ] 4.4 Register `bulk_refresh_metadata` using `adminStream` with a 30-second budget: read `X-Bulk-Run-Id` and the first event, then abort. Verify with tests for:
+- [x] 4.1 In `src/admin-schema.ts`, add the `updateBookMetadata` shape (typed common fields plus passthrough), the `BOOK_METADATA_LOCK_FIELDS` tuple pinned to v3.10.0, the bulk-edit `fields` strict schema with an add/remove non-empty refinement, and the bookId limits (50 and 200). Verify with schema unit tests.
+- [x] 4.2 Register `update_book_metadata`, `set_metadata_locks`, `preview_metadata_refresh` and `refresh_book_metadata`, with descriptions noting locked fields and that a read-only key gets 403 on preview. Verify with `test/admin-metadata.test.ts`, which records the method, path, query and body for each and checks the annotations and `WRITE:` prefixes.
+- [x] 4.3 Register `bulk_edit_metadata`. Verify with tests for the body shape, more than 50 IDs rejected, an empty add rejected, unknown fields rejected, and a 502 producing an unconfirmed note after a single request.
+- [x] 4.4 Register `bulk_refresh_metadata` using `adminStream` with a 30-second budget: read `X-Bulk-Run-Id` and the first event, then abort. Verify with tests for:
   - returns the run ID and first event, and the body is cancelled
   - 429 message about 10 unfinished runs
   - header present but no event before timeout still returns the run ID
@@ -62,17 +62,17 @@
 
 ## 5. Book Dock tools
 
-- [ ] 5.1 Add the Book Dock schemas (list filters with status pending|ready|error, `limit` ≤100, hold and dock values, `fileIds` 1–100 unique, finalize overrides, and the both-or-neither default destination). Verify with schema unit tests.
-- [ ] 5.2 Register `get_book_dock_summary`, `list_book_dock_files`, `get_book_dock_file` and `get_library` (with folders). Verify with `test/admin-book-dock.test.ts` route and query assertions, and folder shaping.
-- [ ] 5.3 Register `update_book_dock_file`, `book_dock_apply_fetched`, `book_dock_retry_fetch`, `book_dock_set_target`, `book_dock_discard` and `book_dock_control`. Verify with tests that bodies contain only `fileIds` plus targets (never `selectAll`), that a 204 is handled for discard and rescan, and that annotations are correct (discard is destructive).
-- [ ] 5.4 Register `book_dock_preview_finalize` (read-only hint, description says a write key and `library_upload` are required) and `book_dock_finalize` (not idempotent, with a `list_book_dock_files` check note). Verify with tests for the body, a half-destination refused, and a 503 on finalize sending once and returning an unconfirmed note.
+- [x] 5.1 Add the Book Dock schemas (list filters with status pending|ready|error, `limit` ≤100, hold and dock values, `fileIds` 1–100 unique, finalize overrides, and the both-or-neither default destination). Verify with schema unit tests.
+- [x] 5.2 Register `get_book_dock_summary`, `list_book_dock_files`, `get_book_dock_file` and `get_library` (with folders). Verify with `test/admin-book-dock.test.ts` route and query assertions, and folder shaping.
+- [x] 5.3 Register `update_book_dock_file`, `book_dock_apply_fetched`, `book_dock_retry_fetch`, `book_dock_set_target`, `book_dock_discard` and `book_dock_control`. Verify with tests that bodies contain only `fileIds` plus targets (never `selectAll`), that a 204 is handled for discard and rescan, and that annotations are correct (discard is destructive).
+- [x] 5.4 Register `book_dock_preview_finalize` (read-only hint, description says a write key and `library_upload` are required) and `book_dock_finalize` (not idempotent, with a `list_book_dock_files` check note). Verify with tests for the body, a half-destination refused, and a 503 on finalize sending once and returning an unconfirmed note.
 
 ## 6. Library maintenance tools
 
-- [ ] 6.1 Register `scan_library` (202 → started), `get_scan_history` (default limit 5, max 50) and `refresh_library_covers`. Verify with `test/admin-maintenance.test.ts` route assertions.
-- [ ] 6.2 Register `get_metadata_fetch_status`, `get_metadata_fetch_failures` and `metadata_fetch_control` (run, run/:libraryId, pause, resume, cancel, retry-failed; misplaced arguments refused). Verify with tests for each action's path.
-- [ ] 6.3 Register `get_missing_resources` with the `library_delete_books` note, and confirm that no clean or sweep tool exists. Verify with a test of the route and a test that no registered tool name contains `clean`.
-- [ ] 6.4 Register `write_metadata_to_files` (dry run by default, `adminStream` with a 280-second budget that can be overridden in tests, read until `done: true`, bounded sample of progress events). Verify with tests for:
+- [x] 6.1 Register `scan_library` (202 → started), `get_scan_history` (default limit 5, max 50) and `refresh_library_covers`. Verify with `test/admin-maintenance.test.ts` route assertions.
+- [x] 6.2 Register `get_metadata_fetch_status`, `get_metadata_fetch_failures` and `metadata_fetch_control` (run, run/:libraryId, pause, resume, cancel, retry-failed; misplaced arguments refused). Verify with tests for each action's path.
+- [x] 6.3 Register `get_missing_resources` with the `library_delete_books` note, and confirm that no clean or sweep tool exists. Verify with a test of the route and a test that no registered tool name contains `clean`.
+- [x] 6.4 Register `write_metadata_to_files` (dry run by default, `adminStream` with a 280-second budget that can be overridden in tests, read until `done: true`, bounded sample of progress events). Verify with tests for:
   - the done summary returned
   - the default query `dryRun=true`
   - a timeout (short test budget) reporting cancel-on-disconnect
@@ -87,7 +87,7 @@
   - `/auth/logout` refused while `GET /auth/me` is allowed
   - App Attest and interactive routes refused with hints
   - unknown routes allowed with a warning
-- [ ] 7.3 Register `list_api_routes`, `api_get` (GET, or POST only when read-safe) and `api_write` (`WRITE:`, destructive, sent once). Verify with tests that refusals send no request, unknown-route warnings appear in the output, and `api_write` on a 504 sends once and reports an unconfirmed outcome.
+- [x] 7.3 Register `list_api_routes`, `api_get` (GET, or POST only when read-safe) and `api_write` (`WRITE:`, destructive, sent once). Verify with tests that refusals send no request, unknown-route warnings appear in the output, and `api_write` on a 504 sends once and reports an unconfirmed outcome.
 - [x] 7.4 Make sure `src/admin-routes.json` is emitted to `dist/` and that Prettier and ESLint ignore or accept it. Verify that `npm run build` creates `dist/admin-routes.json` and that `npm run format:check` and `npm run lint` pass.
 
 ## 8. Docs, version and delivery files
