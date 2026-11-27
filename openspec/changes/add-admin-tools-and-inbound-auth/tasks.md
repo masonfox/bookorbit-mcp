@@ -80,15 +80,15 @@
 
 ## 7. Route catalog and escape hatch
 
-- [ ] 7.1 Write `scripts/generate-route-catalog.mts` (TypeScript compiler API). It takes a BookOrbit checkout path, resolves controller path constants, skips prefix-excluded controllers, maps `Permission` enum names to values, and computes `readKeySafe` and `apiKeyForbidden` (InteractiveOnly without AllowApiKey, or RequireAppAttest). It writes sorted JSON to `src/admin-routes.json`. Verify that a run against v3.10.0 produces about 984 entries, that `GET /jobs` is forbidden, that `POST /books/query` is read-safe, and that a second run yields an identical file.
-- [ ] 7.2 Create `src/admin-routes.ts` with a JSON import, the segment matcher, `findRoute`, `searchRoutes` and `checkPath`, applying the refusal order from design decision 9. Verify with `test/admin-routes.test.ts`:
+- [x] 7.1 Write `scripts/generate-route-catalog.mts` (TypeScript compiler API). It takes a BookOrbit checkout path, resolves controller path constants, skips prefix-excluded controllers, maps `Permission` enum names to values, and computes `readKeySafe` and `apiKeyForbidden` (InteractiveOnly without AllowApiKey, or RequireAppAttest). It writes sorted JSON to `src/admin-routes.json`. Verify that a run against v3.10.0 produces about 984 entries, that `GET /jobs` is forbidden, that `POST /books/query` is read-safe, and that a second run yields an identical file.
+- [x] 7.2 Create `src/admin-routes.ts` with a JSON import, the segment matcher, `findRoute`, `searchRoutes` and `checkPath`, applying the refusal order from design decision 9. Verify with `test/admin-routes.test.ts`:
   - `:param` matching (`/books/42`)
   - `..`, scheme, `//`, backslash, `?` and `#` refused
   - `/auth/logout` refused while `GET /auth/me` is allowed
   - App Attest and interactive routes refused with hints
   - unknown routes allowed with a warning
 - [ ] 7.3 Register `list_api_routes`, `api_get` (GET, or POST only when read-safe) and `api_write` (`WRITE:`, destructive, sent once). Verify with tests that refusals send no request, unknown-route warnings appear in the output, and `api_write` on a 504 sends once and reports an unconfirmed outcome.
-- [ ] 7.4 Make sure `src/admin-routes.json` is emitted to `dist/` and that Prettier and ESLint ignore or accept it. Verify that `npm run build` creates `dist/admin-routes.json` and that `npm run format:check` and `npm run lint` pass.
+- [x] 7.4 Make sure `src/admin-routes.json` is emitted to `dist/` and that Prettier and ESLint ignore or accept it. Verify that `npm run build` creates `dist/admin-routes.json` and that `npm run format:check` and `npm run lint` pass.
 
 ## 8. Docs, version and delivery files
 
