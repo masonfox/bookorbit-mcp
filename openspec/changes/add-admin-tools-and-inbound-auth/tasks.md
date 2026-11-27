@@ -92,7 +92,7 @@
 
 ## 8. Docs, version and delivery files
 
-- [ ] 8.1 Add the README section "Fork additions: admin tools and inbound auth":
+- [x] 8.1 Add the README section "Fork additions: admin tools and inbound auth":
   - the env vars (`MCP_AUTH_TOKEN`, `BOOKORBIT_ADMIN_TOOLS`)
   - the per-group key permissions, including `library_delete_books` for missing resources and `library_upload` for preview/finalize
   - a Dockge `compose.yaml` on the external `foxlan` network (build from this repo, `BOOKORBIT_URL=http://bookorbit:3000`, `BOOKORBIT_API_KEY`, `BOOKORBIT_ADMIN_TOOLS=true`, `MCP_AUTH_TOKEN`, a `/cache` volume with `CACHE_DIR=/cache`)
@@ -102,8 +102,8 @@
   Verify that the README renders and that the compose snippet passes `docker compose config` if Docker is available locally (otherwise note it was skipped).
 
 - [x] 8.2 Update the `CLAUDE.md` Scope section with fork notes (admin tools, inbound auth, new files, merge-from-upstream guidance) and the new tool counts. Verify that the text matches the registered tool counts reported by a test.
-- [ ] 8.3 Bump the version to `0.4.0-fox.1` in `package.json`, `package-lock.json` and `src/version.ts`. Verify that `get_server_info` and the server-info test report it.
-- [ ] 8.4 Add `.github/workflows/ghcr.yml` (repository guard `github.repository == 'masonfox/bookorbit-mcp'`, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.
+- [x] 8.3 Bump the version to `0.4.0-fox.1` in `package.json`, `package-lock.json` and `src/version.ts`. Verify that `get_server_info` and the server-info test report it.
+- [x] 8.4 Add `.github/workflows/ghcr.yml` (repository guard `github.repository == 'masonfox/bookorbit-mcp'`, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.
 
 ## 9. Integration and delivery
 
