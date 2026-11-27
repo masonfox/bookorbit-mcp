@@ -46,13 +46,13 @@
 
 ## Decisions
 
-1. **Repository bootstrap (assumption, recorded).** `gh repo fork joshstrange/bookorbit-mcp --clone` would clone into a new directory, which collides with the existing local repo. Instead:
-   - Run `gh repo fork joshstrange/bookorbit-mcp --remote=false` to create `masonfox/bookorbit-mcp`.
-   - In this directory, add `origin` for the fork and `upstream` for joshstrange, then fetch both.
+1. **Repository bootstrap (decided).** The project lives in a standalone repo, `masonfox/bookorbit-mcp`: a plain repository the user creates, not a GitHub fork. That way it can be private, and it doesn't depend on GitHub's fork relationship. In this directory:
+   - Add `upstream` for joshstrange and fetch it. Pulling upstream changes works through this remote, fork or not.
    - Create `admin-tools` from `upstream/main` and cherry-pick the OpenSpec scaffolding commit onto it, so the PR carries the plan alongside the code.
+   - Commit locally. Once the user has created `masonfox/bookorbit-mcp`, add it as `origin` and push.
    - Leave the old local-only `HEAD` history alone.
 
-   _Alternative:_ clone fresh elsewhere and copy `openspec/` over. That was rejected because it orphans this working directory.
+   _Alternatives:_ a GitHub fork was rejected because forks of public repos must be public. Cloning fresh elsewhere and copying `openspec/` over was rejected because it orphans this working directory.
 
 2. **Auth check inside `createMcpHttpHandler`.**
    - Add an optional second parameter, `{ authToken?: string }`.
@@ -106,7 +106,7 @@
 
 11. **Version.** Use `0.4.0-fox.1` in `package.json`, `package-lock.json` (root entries) and `src/version.ts`. `server-info` reports it automatically.
 
-12. **GHCR workflow (optional, included).** Add a new `.github/workflows/ghcr.yml` that runs on pushes to `main` and on tags in the fork only (`if: github.repository == 'masonfox/bookorbit-mcp'`), and pushes `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`. The existing Docker Hub workflow stays untouched.
+12. **GHCR workflow (optional, included).** Add a new `.github/workflows/ghcr.yml` that runs on pushes to `main` and on tags in this repository only (`if: github.repository == 'masonfox/bookorbit-mcp'`), and pushes `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`. The existing Docker Hub workflow stays untouched.
 
 ## Risks / Trade-offs
 
@@ -120,7 +120,7 @@
 
 ## Migration Plan
 
-1. Deploy: build the image from the fork, set env vars in Dockge, and point the Cloudflare tunnel at `http://bookorbit-mcp:8000`.
+1. Deploy: build the image from `masonfox/bookorbit-mcp`, set env vars in Dockge, and point the Cloudflare tunnel at `http://bookorbit-mcp:8000`.
 2. Add the connector in Claude with the path-token URL.
 3. Rollback: unset `BOOKORBIT_ADMIN_TOOLS` to return to upstream's tool surface, or run upstream's image. No data migration is needed.
 

@@ -1,16 +1,16 @@
 # Tasks
 
-## 1. Fork, branch and baseline
+## 1. Repository, branch and baseline
 
-- [ ] 1.1 Fork with `gh repo fork joshstrange/bookorbit-mcp --remote=false`. In this repo, add `origin` (`masonfox/bookorbit-mcp`) and `upstream` (`joshstrange/bookorbit-mcp`), then fetch both. Verify with `git remote -v` and `gh repo view masonfox/bookorbit-mcp`.
-- [ ] 1.2 Create branch `admin-tools` from `upstream/main` and cherry-pick the OpenSpec scaffolding commit (`445bbe8`) and this change's planning files onto it. Verify that `git log` shows upstream history plus the OpenSpec commits, and that `openspec status --change add-admin-tools-and-inbound-auth` still resolves.
-- [ ] 1.3 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` before any change. Verify that all five pass and that 267 tests pass, and record the baseline.
-- [ ] 1.4 Clone BookOrbit `v3.10.0` (`--depth 1`) to a scratch directory outside the repo for the generator and DTO reference. Verify that `server/src/modules/book-dock/book-dock.controller.ts` exists there.
+- [ ] 1.1 Add `upstream` (`joshstrange/bookorbit-mcp`) and fetch it. Once the user has created the standalone repo `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork), add it as `origin` and fetch it. Verify with `git remote -v` and `gh repo view masonfox/bookorbit-mcp`.
+- [x] 1.2 Create branch `admin-tools` from `upstream/main` and cherry-pick the OpenSpec scaffolding commit (`445bbe8`) and this change's planning files onto it. Verify that `git log` shows upstream history plus the OpenSpec commits, and that `openspec status --change add-admin-tools-and-inbound-auth` still resolves.
+- [x] 1.3 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` before any change. Verify that all five pass and that 267 tests pass, and record the baseline.
+- [x] 1.4 Clone BookOrbit `v3.10.0` (`--depth 1`) to a scratch directory outside the repo for the generator and DTO reference. Verify that `server/src/modules/book-dock/book-dock.controller.ts` exists there.
 
 ## 2. Inbound auth for HTTP mode
 
-- [ ] 2.1 Add `loadInboundAuthConfig(env)` to `src/config.ts`: trim the value, treat empty as unset, validate `^[A-Za-z0-9_-]{32,}$`, and on failure throw an error that suggests `openssl rand -hex 32` and never includes the value. Verify with new cases in `test/config.test.ts` for valid, short, bad characters and empty values.
-- [ ] 2.2 Extend `createMcpHttpHandler(build, { authToken? })` in `src/http-server.ts`:
+- [x] 2.1 Add `loadInboundAuthConfig(env)` to `src/config.ts`: trim the value, treat empty as unset, validate `^[A-Za-z0-9_-]{32,}$`, and on failure throw an error that suggests `openssl rand -hex 32` and never includes the value. Verify with new cases in `test/config.test.ts` for valid, short, bad characters and empty values.
+- [x] 2.2 Extend `createMcpHttpHandler(build, { authToken? })` in `src/http-server.ts`:
   - compare sha256 digests with `timingSafeEqual` for the Bearer header and for `POST /mcp/<token>`
   - answer failures with 401 plus `WWW-Authenticate: Bearer` and a JSON-RPC error, without reading the body
   - leave `/health` unchanged
@@ -18,8 +18,8 @@
 
   Verify with the 2.4 tests.
 
-- [ ] 2.3 Wire `src/http.ts`: pass the token to the handler, print "inbound auth enabled" or the unauthenticated warning on stderr, and keep the ready line at `/mcp` with no token. Verify by running `MCP_AUTH_TOKEN=<64 hex> node --import tsx src/http.ts` with a dummy `BOOKORBIT_URL` and API key, and checking that stderr contains no token text.
-- [ ] 2.4 Add tests to `test/http-server.test.ts` covering:
+- [x] 2.3 Wire `src/http.ts`: pass the token to the handler, print "inbound auth enabled" or the unauthenticated warning on stderr, and keep the ready line at `/mcp` with no token. Verify by running `MCP_AUTH_TOKEN=<64 hex> node --import tsx src/http.ts` with a dummy `BOOKORBIT_URL` and API key, and checking that stderr contains no token text.
+- [x] 2.4 Add tests to `test/http-server.test.ts` covering:
   - no credentials → 401 + `WWW-Authenticate`
   - wrong Bearer, and a prefix of the token → 401
   - correct Bearer → MCP `initialize` succeeds
@@ -103,17 +103,17 @@
 
 - [ ] 8.2 Update the `CLAUDE.md` Scope section with fork notes (admin tools, inbound auth, new files, merge-from-upstream guidance) and the new tool counts. Verify that the text matches the registered tool counts reported by a test.
 - [ ] 8.3 Bump the version to `0.4.0-fox.1` in `package.json`, `package-lock.json` and `src/version.ts`. Verify that `get_server_info` and the server-info test report it.
-- [ ] 8.4 Add `.github/workflows/ghcr.yml` (fork-only guard, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.
+- [ ] 8.4 Add `.github/workflows/ghcr.yml` (repository guard `github.repository == 'masonfox/bookorbit-mcp'`, push to `ghcr.io/masonfox/bookorbit-mcp` with `GITHUB_TOKEN`), leaving `container-image.yml` untouched. Verify with `git diff upstream/main -- .github/workflows/container-image.yml`, which should be empty, and a YAML lint/parse.
 
 ## 9. Integration and delivery
 
 - [ ] 9.1 Run a protocol-level check: with the built server, admin on and a fake upstream, `tools/list` over HTTP with a Bearer token shows every admin tool, and admin off shows exactly the upstream count. Verify with a test in `test/mcp-protocol.test.ts` or `test/admin-gating.test.ts`.
 - [ ] 9.2 Run all five checks (`format:check`, `lint`, `typecheck`, `test`, `build`). Verify that all pass, and report the test count (267 plus the new ones).
 - [ ] 9.3 Audit the diff for secrets and real data: no `.env`, `bok_` keys, tokens or real library titles; fixtures are synthetic. Verify with `git diff upstream/main --stat` and `git grep -nE "bok_[0-9A-Za-z]{10}|foxnas"` returning nothing sensitive.
-- [ ] 9.4 Make small, logical commits per group, push `admin-tools` to `origin`, and open a PR against `masonfox/bookorbit-mcp:main` (`gh pr create --repo masonfox/bookorbit-mcp --base main`). Verify that the PR URL resolves and its base repo is the fork, not upstream.
+- [ ] 9.4 Make small, logical commits per group locally. Once `origin` exists, push `admin-tools` to it and open a PR against `masonfox/bookorbit-mcp:main` (`gh pr create --repo masonfox/bookorbit-mcp --base main`). Verify that the PR URL resolves and its base repo is `masonfox/bookorbit-mcp`, not upstream.
 
 ## Workflow follow-up
 
 - Hand off: the PR link, the env vars to set, and API key creation steps (Settings > You > API keys, Read and write, with permissions `library_edit_metadata`, `book_dock_access`, `manage_book_dock`, `library_upload`, `manage_libraries` and `manage_metadata_config`). Flag that `get_missing_resources` also needs `library_delete_books`.
 - Live smoke test after deployment: connect from Claude through the tunnel, run `get_server_info`, a `preview_metadata_refresh`, and a `write_metadata_to_files` dry run on a small library to confirm the tunnel timeout behavior.
-- Archive this change after the PR merges into the fork's `main`.
+- Archive this change after the PR merges into `masonfox/bookorbit-mcp`'s `main`.

@@ -6,7 +6,7 @@ Upstream `bookorbit-mcp` (joshstrange, v0.4.0) is a single-user, mostly read-onl
 
 ## What Changes
 
-- Fork `joshstrange/bookorbit-mcp` to `masonfox/bookorbit-mcp` (`origin` = fork, `upstream` = joshstrange). Work lands on branch `admin-tools` and goes to a PR against the fork's `main`, never upstream.
+- Maintain this as a standalone repo, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork; `origin` = that repo, `upstream` = joshstrange). Work lands on branch `admin-tools` and goes to a PR against that repo's `main`, never upstream.
 - **Inbound auth for HTTP mode**: optional `MCP_AUTH_TOKEN` (≥32 chars of `[A-Za-z0-9_-]`). When set, `POST /mcp` requires `Authorization: Bearer <token>`, and `POST /mcp/<token>` is also accepted because Claude custom connectors cannot send custom headers. Comparison is constant-time. Failures get a 401 JSON-RPC error with `WWW-Authenticate: Bearer`. `/health` stays open. When the token is unset, behavior is unchanged apart from a stderr warning. Port, `/mcp`, `/health`, existing env names and the image name do not change.
 - **Admin tool gating**: `BOOKORBIT_ADMIN_TOOLS=true|1|yes|on` (default off) registers the admin tool set and appends short admin instructions in both stdio and HTTP modes. With it off, the tool surface is identical to upstream's.
 - **Metadata editing tools**: `update_book_metadata`, `set_metadata_locks`, `preview_metadata_refresh`, `refresh_book_metadata`, `bulk_edit_metadata` (≤50 books) and `bulk_refresh_metadata` (≤200 books, an SSE bulk run; the tool returns the run id).
