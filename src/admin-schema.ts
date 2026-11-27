@@ -272,6 +272,282 @@ export const bulkRefreshMetadataInputShape = {
 };
 
 // ---- book dock (5.1) ----
+// Audited against server/src/modules/book-dock/dto (v3.10.0). BookOrbit's
+// ValidationPipe forbids unknown fields, so object schemas are strict.
+
+/** Most files one Book Dock bulk call may name. */
+export const MAX_BOOK_DOCK_FILE_IDS = 100;
+
+/** The only statuses v3.10.0's file-list filter accepts (ListBookDockFilesDto). */
+export const BOOK_DOCK_LIST_STATUSES = ["pending", "ready", "error"] as const;
+
+/** `hold` filter values: `held`, `clear` or one hold reason (BOOK_DOCK_HOLD_FILTERS). */
+export const BOOK_DOCK_HOLD_FILTERS = [
+  "held",
+  "clear",
+  "low_confidence",
+  "no_destination",
+  "no_folder",
+  "not_allowed_in_library",
+  "duplicate",
+  "destination_conflict",
+  "unsupported_layout",
+  "waiting_for_manager",
+] as const;
+
+const BOOK_DOCK_SORTS = [
+  "createdAt",
+  "fileName",
+  "format",
+  "status",
+  "fileSize",
+  "attention",
+] as const;
+
+/** A Book Dock file ID from list_book_dock_files. */
+export const bookDockFileId = adminId("Book Dock file ID from list_book_dock_files.");
+
+/** A non-empty list of unique Book Dock file IDs (explicit selection only). */
+export const bookDockFileIds = z
+  .array(z.number().int().positive())
+  .min(1, "fileIds must name at least one file.")
+  .max(
+    MAX_BOOK_DOCK_FILE_IDS,
+    `fileIds may name at most ${MAX_BOOK_DOCK_FILE_IDS} files.`,
+  )
+  .refine((ids) => new Set(ids).size === ids.length, "fileIds must be unique.")
+  .describe(
+    `1-${MAX_BOOK_DOCK_FILE_IDS} unique Book Dock file IDs from list_book_dock_files. Selection is explicit; there is no select-all.`,
+  );
+
+export const listBookDockFilesInputShape = {
+  status: z
+    .enum(BOOK_DOCK_LIST_STATUSES, {
+      errorMap: () => ({
+        message:
+          "status can filter only pending, ready or error (extracting and fetching appear on files but cannot be filtered).",
+      }),
+    })
+    .optional()
+    .describe(
+      "Filter by status: pending, ready or error. Files may also show extracting or fetching, but those cannot be filtered.",
+    ),
+  needsReview: z
+    .boolean()
+    .optional()
+    .describe("Only files that need review (true) or not."),
+  readyToFile: z.boolean().optional().describe("Only files ready to file (true) or not."),
+  search: z
+    .string()
+    .max(500)
+    .optional()
+    .describe("Search text (at most 500 characters)."),
+  dock: z
+    .string()
+    .regex(/^(unsorted|[1-9]\d{0,8})$/, 'dock must be "unsorted" or a library-dock ID.')
+    .optional()
+    .describe('"unsorted", or one library dock\'s ID as a string.'),
+  hold: z
+    .enum(BOOK_DOCK_HOLD_FILTERS)
+    .optional()
+    .describe(
+      "Ready files that wait (held), that do not (clear), or that wait for one reason.",
+    ),
+  sort: z.enum(BOOK_DOCK_SORTS).optional().describe("Sort field (default createdAt)."),
+  order: z.enum(["asc", "desc"]).optional().describe("Sort order (default desc)."),
+  page: adminPage,
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe("Files per page, 1-100 (default 20)."),
+};
+
+const dockSeriesIndex = z
+  .string()
+  .max(20)
+  .regex(
+    /^\d+(?:\.\d+)?$/,
+    "seriesIndex must be a number written as a string, e.g. 2 or 2.5.",
+  );
+const dockNullableText = (max: number) => z.string().max(max).nullable().optional();
+const dockStringList = z.array(z.string()).optional();
+
+/** BookDockMetadataFieldsDto (v3.10.0): the metadata a dock file will be filed with. */
+export const bookDockMetadataShape = z
+  .object({
+    title: dockNullableText(1000),
+    subtitle: dockNullableText(1000),
+    description: z.string().optional(),
+    publisher: dockNullableText(500),
+    language: dockNullableText(100),
+    isbn10: dockNullableText(10),
+    isbn13: dockNullableText(13),
+    seriesName: dockNullableText(500),
+    seriesIndex: dockSeriesIndex.nullable().optional(),
+    coverUrl: z.string().optional(),
+    publishedDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "publishedDate must be YYYY-MM-DD.")
+      .nullable()
+      .optional(),
+    publishedYear: z.number().int().min(1000).max(2200).nullable().optional(),
+    pageCount: z.number().int().min(0).nullable().optional(),
+    authors: dockStringList,
+    genres: dockStringList,
+    narrators: dockStringList,
+    durationSeconds: z.number().int().min(0).nullable().optional(),
+    abridged: z.boolean().nullable().optional(),
+    chapters: z
+      .array(
+        z
+          .object({
+            title: z.string(),
+            startMs: z.number().int().min(0),
+            durationMs: z.number().int().min(0).nullable().optional(),
+          })
+          .strict(),
+      )
+      .nullable()
+      .optional(),
+    seriesMemberships: z
+      .array(
+        z
+          .object({
+            seriesName: z.string().max(500),
+            seriesIndex: dockSeriesIndex.nullable().optional(),
+          })
+          .strict(),
+      )
+      .nullable()
+      .optional(),
+    communityRatings: z
+      .array(
+        z
+          .object({
+            provider: z.string().min(1),
+            rating: z.number().min(0).max(5),
+            ratingCount: z.number().int().min(0).nullable().optional(),
+          })
+          .strict(),
+      )
+      .nullable()
+      .optional(),
+    googleBooksId: dockNullableText(50),
+    goodreadsId: dockNullableText(50),
+    amazonId: dockNullableText(20),
+    hardcoverId: dockNullableText(255),
+    hardcoverEditionId: dockNullableText(50),
+    openLibraryId: dockNullableText(50),
+    itunesId: dockNullableText(50),
+    audibleId: dockNullableText(20),
+    librofmId: dockNullableText(50),
+    koboId: dockNullableText(255),
+    comicvineId: dockNullableText(50),
+    ranobedbId: dockNullableText(50),
+    lubimyczytacId: dockNullableText(512),
+    aladinId: dockNullableText(20),
+    externalProviderIds: z.record(z.string().max(512)).nullable().optional(),
+    comicMetadata: z
+      .object({
+        issueNumber: z.string().max(50).optional(),
+        volumeName: z.string().max(500).optional(),
+        pencillers: dockStringList,
+        inkers: dockStringList,
+        colorists: dockStringList,
+        letterers: dockStringList,
+        coverArtists: dockStringList,
+        characters: dockStringList,
+        teams: dockStringList,
+        locations: dockStringList,
+        storyArcs: dockStringList,
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+const nullableTargetId = (what: string) =>
+  z.number().int().positive().nullable().describe(`${what} (null clears it).`);
+
+export const updateBookDockFileInputShape = {
+  fileId: bookDockFileId,
+  selectedMetadata: bookDockMetadataShape
+    .optional()
+    .describe(
+      "Replaces the file's selected metadata as a whole (fields left out are dropped). Read the current value with get_book_dock_file first.",
+    ),
+  targetLibraryId: nullableTargetId("Target library ID from list_libraries").optional(),
+  targetFolderId: nullableTargetId("Target folder ID from get_library").optional(),
+};
+
+export const bookDockFileIdsInputShape = { fileIds: bookDockFileIds };
+
+export const bookDockSetTargetInputShape = {
+  fileIds: bookDockFileIds,
+  targetLibraryId: nullableTargetId("Target library ID from list_libraries"),
+  targetFolderId: nullableTargetId("Target folder ID from get_library"),
+};
+
+const finalizeOverride = z
+  .object({
+    fileId: z.number().int().positive().describe("A file from fileIds."),
+    libraryId: z.number().int().positive().optional().describe("Library to file into."),
+    folderId: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe("Folder to file into (from get_library)."),
+    targetFileName: z
+      .string()
+      .min(1)
+      .max(255)
+      .optional()
+      .describe("File name to write (at most 255 characters)."),
+    joinBook: z
+      .object({ bookId: adminId("Existing book to add this file to.") })
+      .strict()
+      .optional()
+      .describe("Join an existing book instead of creating one."),
+  })
+  .strict();
+
+export const bookDockFinalizeInputShape = {
+  fileIds: bookDockFileIds,
+  defaultLibraryId: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Default library for files without a target; give defaultFolderId too."),
+  defaultFolderId: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Default folder (from get_library); give defaultLibraryId too."),
+  overrides: z
+    .array(finalizeOverride)
+    .max(MAX_BOOK_DOCK_FILE_IDS)
+    .optional()
+    .describe("Per-file destination, file name or book to join."),
+};
+
+export const BOOK_DOCK_CONTROL_ACTIONS = ["pause", "resume", "rescan"] as const;
+
+export const bookDockControlInputShape = {
+  action: z
+    .enum(BOOK_DOCK_CONTROL_ACTIONS)
+    .describe("pause or resume dock processing, or rescan the dock folder."),
+};
+
+export const getLibraryInputShape = {
+  libraryId: adminId("Library ID from list_libraries."),
+};
 
 // ---- maintenance (6.x) ----
 
