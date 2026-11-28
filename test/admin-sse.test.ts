@@ -140,7 +140,11 @@ test("an abort during a pending read throws and cancels the body", async () => {
 
 test("collectSseEvents reports an abort with the events read so far", async () => {
   const s = sse(['data: {"first":true}\n\n'], { hang: true });
-  const result = await collectSseEvents(s.response, { signal: AbortSignal.timeout(20) });
+  // A ref'd timer: AbortSignal.timeout is unref'd, so with a hanging stream and
+  // nothing else pending the process could exit before it fires (seen on Linux CI).
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 20);
+  const result = await collectSseEvents(s.response, { signal: controller.signal });
   assert.equal(result.endedBy, "aborted");
   assert.deepEqual(result.events[0].data, { first: true });
 });
