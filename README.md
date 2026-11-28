@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server for finding books, reading EPUB text, and inspecting your library and reading history in a self-hosted [BookOrbit](https://github.com/bookorbit/bookorbit) instance.
 
-> **This repository (`masonfox/bookorbit-mcp`, version `0.4.0-fox.1`) is a downstream variant of [joshstrange/bookorbit-mcp](https://github.com/joshstrange/bookorbit-mcp).** It adds opt-in admin tools and inbound authentication for HTTP mode; with their env vars unset it behaves exactly like upstream v0.4.0, which the sections below describe. See [Fork additions](#fork-additions-admin-tools-and-inbound-auth).
+> **This repository (`masonfox/bookorbit-mcp`, version `0.4.0-fox.2`) is a downstream variant of [joshstrange/bookorbit-mcp](https://github.com/joshstrange/bookorbit-mcp).** It adds opt-in admin tools and inbound authentication (a shared token, plus optional OAuth) for HTTP mode; with their env vars unset it behaves exactly like upstream v0.4.0, which the sections below describe. See [Fork additions](#fork-additions-admin-tools-and-inbound-auth).
 
 MCP **v0.4.0** targets **BookOrbit v3.10.0**. It exposes **60 tools**: 52 read-only tools and 8 write tools, the beta `request_book` and the [writes](#writes) to your own reading state and collections. Read-only describes the operation: `query_books`, `get_genre_books`, `get_library_facets` and request-availability checks use safe POST queries. MCP tool annotations mark `search_requestable_books`, `search_author_metadata` and `request_book` as open-world, because BookOrbit queries external metadata providers for them; `request_book` is also non-destructive and non-idempotent. Every write's description starts with `WRITE:`.
 
@@ -227,23 +227,47 @@ docker run --rm -p 8000:8000 -e BOOKORBIT_URL=... -e BOOKORBIT_USERNAME=... -e B
 
 ## Fork additions: admin tools and inbound auth
 
-This downstream variant lives in its own repository, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork). Upstream changes are merged from the `upstream` remote (`joshstrange/bookorbit-mcp`); most fork code is in new `src/admin-*.ts` files, and the few edits to upstream files sit in marked blocks, so merges stay small. Both additions are **opt-in**: with the two variables below unset, the tool list, server instructions and HTTP routes are identical to upstream's, apart from a stderr warning that `/mcp` is unauthenticated.
+This downstream variant lives in its own repository, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork). Upstream changes are merged from the `upstream` remote (`joshstrange/bookorbit-mcp`); most fork code is in new `src/admin-*.ts` files, and the few edits to upstream files sit in marked blocks, so merges stay small. Both additions are **opt-in**: with `MCP_AUTH_TOKEN`, `MCP_PUBLIC_URL` and `BOOKORBIT_ADMIN_TOOLS` unset, the tool list, server instructions and HTTP routes are identical to upstream's, apart from a stderr warning that `/mcp` is unauthenticated.
 
-| Variable                | Mode       | Notes                                                                                                                                                                                                                                               |
-| ----------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MCP_AUTH_TOKEN`        | HTTP only  | Shared secret for inbound auth: at least 32 characters of `A-Z a-z 0-9 _ -` (surrounding whitespace trimmed; empty means unset). Any other value stops startup with an error that never echoes the value. Generate one with `openssl rand -hex 32`. |
-| `BOOKORBIT_ADMIN_TOOLS` | stdio/HTTP | `true`, `1`, `yes` or `on` (case-insensitive) registers the admin tools below and appends a short admin note to the server instructions. Unset, empty, `false`, `0`, `no` or `off` keeps them off (the default); any other value stops startup.     |
+| Variable                  | Mode       | Notes                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MCP_AUTH_TOKEN`          | HTTP only  | Shared secret for inbound auth: at least 32 characters of `A-Z a-z 0-9 _ -` (surrounding whitespace trimmed; empty means unset). Any other value stops startup with an error that never echoes the value. Generate one with `openssl rand -hex 32`.                                                                                                                                      |
+| `MCP_PUBLIC_URL`          | HTTP only  | Turns on OAuth. The external origin clients use, such as `https://mcp.example.com`: https, or http only on `localhost`, `127.0.0.1` or `[::1]`; no path, query or fragment (one trailing slash is dropped). Requires `MCP_AUTH_TOKEN`. It is the only source for the issuer, endpoints and token audience; `Host` and `X-Forwarded-*` are never used. Unset or empty means OAuth is off. |
+| `MCP_OAUTH_REDIRECT_URIS` | HTTP only  | Comma-separated redirect URIs that OAuth clients may register: absolute https (or loopback http) URIs without fragments. Default: `https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback`. Setting it replaces the default, so list Claude's callbacks too if you use the connector, plus others such as MCP Inspector or a loopback client.                  |
+| `MCP_AUTH_PATH_TOKEN`     | HTTP only  | Whether `POST /mcp/<token>` is accepted. On by default (unset, empty, `true`, `1`, `yes`, `on`); `false`, `0`, `no` or `off` disables it, so every `/mcp/*` path answers `404`. Any other value stops startup.                                                                                                                                                                           |
+| `BOOKORBIT_ADMIN_TOOLS`   | stdio/HTTP | `true`, `1`, `yes` or `on` (case-insensitive) registers the admin tools below and appends a short admin note to the server instructions. Unset, empty, `false`, `0`, `no` or `off` keeps them off (the default); any other value stops startup.                                                                                                                                          |
 
 ### Inbound auth
 
-With `MCP_AUTH_TOKEN` set, every MCP request must carry the token, in either form:
+With `MCP_AUTH_TOKEN` set, every MCP request must be authenticated, in one of these forms:
 
-- `POST /mcp` with `Authorization: Bearer <token>` (scheme case-insensitive). **Prefer the header wherever the client supports it.**
-- `POST /mcp/<token>`, for clients that cannot send custom headers, such as Claude custom connectors.
+- `POST /mcp` with `Authorization: Bearer <MCP_AUTH_TOKEN>` (scheme case-insensitive). **Prefer the header wherever the client supports it.**
+- `POST /mcp` with `Authorization: Bearer <access token>`, when OAuth is on (see below). This is how Claude custom connectors authenticate.
+- `POST /mcp/<token>`, the path token, for clients that cannot send custom headers or do OAuth. It is on by default; set `MCP_AUTH_PATH_TOKEN=off` to disable it once no client needs it.
 
-The token is compared in constant time. Anything else, including any other path under `/mcp/`, gets `401` with `WWW-Authenticate: Bearer` and a JSON-RPC error body, before the request body is read. `GET`/`HEAD /health` stays open. Without a token, `/mcp/<anything>` is a `404` as upstream. The token is never logged: the startup line says only whether inbound auth is enabled and shows the endpoint as `/mcp`.
+The static token is compared in constant time. Anything else, including any other path under `/mcp/`, gets `401` with a JSON-RPC error body, before the request body is read. The `WWW-Authenticate` header is `Bearer`, or with OAuth on `Bearer resource_metadata="<MCP_PUBLIC_URL>/.well-known/oauth-protected-resource/mcp"`. `GET`/`HEAD /health` stays open. Without a token, or with the path token off, `/mcp/<anything>` is a `404` as upstream.
 
-A path token can leak through proxy, Cloudflare or client logs. Use a **64-hex token** (`openssl rand -hex 32`), keep it out of screenshots and shared configs, **rotate it** (change the env var, restart, update the connector URL) if it may have been exposed, and send the header instead wherever a client allows.
+Tokens, authorization codes and PKCE verifiers are never logged. The startup line shows only the endpoint as `/mcp` and whether OAuth and the path token are on, for example:
+
+```text
+bookorbit-mcp: inbound auth enabled for /mcp; OAuth on for https://mcp.example.com; path token off.
+```
+
+A path token can leak through proxy, Cloudflare or client logs. Use a **64-hex token** (`openssl rand -hex 32`), keep it out of screenshots and shared configs, **rotate it** if it may have been exposed, and prefer OAuth or the header wherever a client allows.
+
+#### OAuth
+
+Setting `MCP_PUBLIC_URL` (which requires `MCP_AUTH_TOKEN`) turns on a minimal built-in OAuth 2.1 authorization server for a single owner, so a connector URL never needs to contain a secret. Clients discover it from the `401` and use:
+
+| Endpoint                                                                                    | Purpose                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` | Protected-resource metadata for `<MCP_PUBLIC_URL>/mcp`.                                                                                                                                           |
+| `GET /.well-known/oauth-authorization-server`                                               | Authorization-server metadata (issuer `MCP_PUBLIC_URL`).                                                                                                                                          |
+| `POST /oauth/register`                                                                      | Open dynamic client registration, but only for redirect URIs in `MCP_OAUTH_REDIRECT_URIS`. Clients are public (PKCE, no client secret).                                                           |
+| `GET`/`POST /oauth/authorize`                                                               | Consent page: shows the client name and where it will be redirected. **Paste `MCP_AUTH_TOKEN` once** and approve. After 5 failed attempts in 15 minutes it answers `429` until the window passes. |
+| `POST /oauth/token`                                                                         | Authorization-code (PKCE `S256`) and refresh-token grants.                                                                                                                                        |
+
+Authorization codes last 2 minutes and are single-use, access tokens 1 hour, and refresh tokens 30 days; every refresh returns a new refresh token, so an active connector keeps working. Client IDs, codes and tokens are stateless, HMAC-signed values derived from `MCP_AUTH_TOKEN`: nothing is stored, and grants survive restarts and image updates. Individual tokens can't be revoked, so **rotating `MCP_AUTH_TOKEN` is the single revocation lever**: it invalidates every client registration, access token and refresh token at once (and the static token itself). Do that after any suspected leak, then reconnect.
 
 ### Admin tools
 
@@ -331,6 +355,7 @@ services:
       BOOKORBIT_API_KEY: ${BOOKORBIT_API_KEY}
       BOOKORBIT_ADMIN_TOOLS: "true"
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN}
+      MCP_PUBLIC_URL: https://mcp.example.com
       CACHE_DIR: /cache
     volumes:
       - ./cache:/cache
@@ -346,11 +371,20 @@ No port is published: the Cloudflare tunnel connector on the same network reache
 
 ### Cloudflare tunnel and Claude connector
 
-Point a tunnel public hostname at `http://bookorbit-mcp:8000`. Don't put Cloudflare Access in front of it: Claude custom connectors can't complete an Access login, so `MCP_AUTH_TOKEN` is the gate. Add the connector in Claude with the path-token URL:
+Point a tunnel public hostname at `http://bookorbit-mcp:8000` and set `MCP_PUBLIC_URL` to `https://<host>`. Don't put Cloudflare Access in front of it: Claude custom connectors can't complete an Access login, so `MCP_AUTH_TOKEN` is the gate. Add the connector in Claude with the plain URL:
 
 ```text
-https://<host>/mcp/<MCP_AUTH_TOKEN>
+https://<host>/mcp
 ```
+
+Claude discovers OAuth, registers itself and opens the consent page; paste `MCP_AUTH_TOKEN` and approve. OAuth support in Claude's connector client can change, so recheck the connector after Claude updates; if it stops connecting, the path token is the fallback.
+
+**Migrating from a path-token connector:**
+
+1. Deploy `0.4.0-fox.2` with `MCP_PUBLIC_URL=https://<host>` in compose. The existing `https://<host>/mcp/<MCP_AUTH_TOKEN>` connector keeps working.
+2. In Claude, remove the old connector and add `https://<host>/mcp`. Paste `MCP_AUTH_TOKEN` on the consent page and approve.
+3. Once it works, set `MCP_AUTH_PATH_TOKEN=off` and, because the old URL may be in logs, rotate `MCP_AUTH_TOKEN`. Rotation revokes the OAuth grant too, so reconnect once more and approve with the new token.
+4. Rollback: unset `MCP_PUBLIC_URL` and `MCP_AUTH_PATH_TOKEN`, then re-add the path-token connector. No data needs migrating.
 
 **Long streams:** Cloudflare's proxy times out a response after roughly 100 seconds, and a `write_metadata_to_files` call holds the MCP response open for up to about 280 seconds. On a large library the tunnel may cut the call first; BookOrbit then cancels the run when the client disconnects, so some files may already be written. Run with `dryRun: true` first and, for a real write, prefer smaller libraries or run it over a direct connection (stdio, or HTTP on the LAN). The tool reports cancellation clearly, and the run can be repeated. `bulk_refresh_metadata` is unaffected: it returns after the first event and the run continues on the server.
 
