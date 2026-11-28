@@ -15,6 +15,10 @@ import { BookCache } from "../src/cache.js";
 import { registerTools } from "../src/tools.js";
 import { buildServer } from "../src/build-server.js";
 import { createMcpHttpHandler, type McpHttpHandlerOptions } from "../src/http-server.js";
+// ---- fork: inbound auth ----
+import { createHash, randomBytes } from "node:crypto";
+import { createOAuthServer } from "../src/oauth.js";
+// ---- end fork: inbound auth ----
 
 const searchResult = {
   id: 1,
@@ -399,3 +403,237 @@ test("without a token, /mcp is open and /mcp/<anything> is 404", async (t) => {
   assert.equal(withToken.status, 404);
   await withToken.arrayBuffer();
 });
+
+// ---- fork: inbound auth (OAuth and path token) ----
+
+const PUBLIC_URL = "https://mcp.example.com";
+const REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback";
+const RESOURCE_METADATA = `Bearer resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"`;
+
+function syntheticOAuth(now?: () => number) {
+  return createOAuthServer({
+    publicUrl: PUBLIC_URL,
+    secret: AUTH_TOKEN,
+    redirectUris: [REDIRECT_URI],
+    now,
+  });
+}
+
+interface FlowArtifacts {
+  clientId: string;
+  verifier: string;
+  code: string;
+  accessToken: string;
+  refreshToken: string;
+}
+
+function postForm(url: string, fields: Record<string, string>, init: RequestInit = {}) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(fields).toString(),
+    ...init,
+  });
+}
+
+/** register → authorize GET → consent POST → token, against a running handler. */
+async function runOAuthFlow(base: string): Promise<FlowArtifacts> {
+  const registered = await fetch(`${base}/oauth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "Synthetic", redirect_uris: [REDIRECT_URI] }),
+  });
+  assert.equal(registered.status, 201);
+  const { client_id: clientId } = (await registered.json()) as { client_id: string };
+
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const request = {
+    response_type: "code",
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    state: "synthetic-state",
+    resource: `${PUBLIC_URL}/mcp`,
+  };
+  const page = await fetch(`${base}/oauth/authorize?${new URLSearchParams(request)}`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+  assert.match(await page.text(), /<form/);
+
+  const consent = await postForm(
+    `${base}/oauth/authorize`,
+    { ...request, secret: AUTH_TOKEN, action: "approve" },
+    { redirect: "manual" },
+  );
+  assert.equal(consent.status, 302);
+  const location = new URL(consent.headers.get("location") ?? "");
+  assert.equal(`${location.origin}${location.pathname}`, REDIRECT_URI);
+  assert.equal(location.searchParams.get("state"), "synthetic-state");
+  const code = location.searchParams.get("code") ?? "";
+  assert.ok(code);
+
+  const token = await postForm(`${base}/oauth/token`, {
+    grant_type: "authorization_code",
+    code,
+    client_id: clientId,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: verifier,
+    resource: `${PUBLIC_URL}/mcp`,
+  });
+  assert.equal(token.status, 200);
+  const tokens = (await token.json()) as { access_token: string; refresh_token: string };
+  return {
+    clientId,
+    verifier,
+    code,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
+  };
+}
+
+/** Collect everything written to stderr (console.error included) until `restore()`. */
+function captureStderr() {
+  const chunks: string[] = [];
+  const originalWrite = process.stderr.write;
+  const originalError = console.error;
+  process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    const callback = rest.find((arg) => typeof arg === "function") as
+      (() => void) | undefined;
+    callback?.();
+    return true;
+  }) as typeof process.stderr.write;
+  console.error = (...args: unknown[]) => {
+    chunks.push(`${args.map(String).join(" ")}\n`);
+  };
+  return {
+    text: () => chunks.join(""),
+    restore() {
+      process.stderr.write = originalWrite;
+      console.error = originalError;
+    },
+  };
+}
+
+test("OAuth: full flow reaches /mcp with access tokens, refresh rotates, nothing secret is logged", async (t) => {
+  let clock = Date.now();
+  const stderr = captureStderr();
+  t.after(() => stderr.restore());
+  const { base } = await startHttp(t, {
+    authToken: AUTH_TOKEN,
+    oauth: syntheticOAuth(() => clock),
+  });
+
+  const flow = await runOAuthFlow(base);
+  const init = await postMcp(`${base}/mcp`, {
+    authorization: `Bearer ${flow.accessToken}`,
+  });
+  assert.equal(init.status, 200);
+  assert.equal((await init.json()).result.serverInfo.name, "bookorbit-mcp");
+
+  const refreshed = await postForm(`${base}/oauth/token`, {
+    grant_type: "refresh_token",
+    refresh_token: flow.refreshToken,
+    client_id: flow.clientId,
+  });
+  assert.equal(refreshed.status, 200);
+  const next = (await refreshed.json()) as {
+    access_token: string;
+    refresh_token: string;
+  };
+  assert.notEqual(next.refresh_token, flow.refreshToken);
+  const again = await postMcp(`${base}/mcp`, {
+    authorization: `Bearer ${next.access_token}`,
+  });
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).result.serverInfo.name, "bookorbit-mcp");
+
+  // A refresh token is not an access token.
+  const misuse = await postMcp(`${base}/mcp`, {
+    authorization: `Bearer ${next.refresh_token}`,
+  });
+  assert.equal(misuse.status, 401);
+  assert.equal(misuse.headers.get("www-authenticate"), RESOURCE_METADATA);
+  await misuse.arrayBuffer();
+
+  // Access tokens expire after an hour.
+  clock += 61 * 60 * 1000;
+  const expired = await postMcp(`${base}/mcp`, {
+    authorization: `Bearer ${next.access_token}`,
+  });
+  assert.equal(expired.status, 401);
+  await expired.arrayBuffer();
+
+  stderr.restore();
+  const logged = stderr.text();
+  for (const secret of [
+    AUTH_TOKEN,
+    flow.code,
+    flow.verifier,
+    flow.accessToken,
+    flow.refreshToken,
+    next.access_token,
+    next.refresh_token,
+  ]) {
+    assert.ok(!logged.includes(secret), "stderr must not contain secrets or tokens");
+  }
+});
+
+test("OAuth on: a 401 on /mcp carries resource_metadata, and the static Bearer still works", async (t) => {
+  const { base } = await startHttp(t, { authToken: AUTH_TOKEN, oauth: syntheticOAuth() });
+  const res = await postMcp(`${base}/mcp`);
+  assert.equal(res.status, 401);
+  assert.equal(res.headers.get("www-authenticate"), RESOURCE_METADATA);
+  await res.arrayBuffer();
+  const wrongPath = await postMcp(`${base}/mcp/wrong`);
+  assert.equal(wrongPath.status, 401);
+  assert.equal(wrongPath.headers.get("www-authenticate"), RESOURCE_METADATA);
+  await wrongPath.arrayBuffer();
+  const bearer = await postMcp(`${base}/mcp`, { authorization: `Bearer ${AUTH_TOKEN}` });
+  assert.equal(bearer.status, 200);
+  await bearer.arrayBuffer();
+  const metadata = await fetch(`${base}/.well-known/oauth-authorization-server`);
+  assert.equal(metadata.status, 200);
+  assert.equal((await metadata.json()).issuer, PUBLIC_URL);
+});
+
+test("OAuth off: OAuth paths are 404 and OAuth access tokens are rejected", async (t) => {
+  const issuer = await startHttp(t, { authToken: AUTH_TOKEN, oauth: syntheticOAuth() });
+  const { accessToken } = await runOAuthFlow(issuer.base);
+
+  const { base } = await startHttp(t, { authToken: AUTH_TOKEN });
+  for (const path of [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/oauth/register",
+  ]) {
+    const res = await fetch(`${base}${path}`);
+    assert.equal(res.status, 404, path);
+    await res.arrayBuffer();
+  }
+  await assertUnauthorized(
+    await postMcp(`${base}/mcp`, { authorization: `Bearer ${accessToken}` }),
+  );
+});
+
+test("pathToken false: /mcp/<token> is 404 while the static Bearer still works", async (t) => {
+  for (const oauth of [undefined, syntheticOAuth()]) {
+    const { base } = await startHttp(t, {
+      authToken: AUTH_TOKEN,
+      oauth,
+      pathToken: false,
+    });
+    for (const path of [`/mcp/${AUTH_TOKEN}`, "/mcp/wrong", "/mcp/"]) {
+      const res = await postMcp(`${base}${path}`);
+      assert.equal(res.status, 404, path);
+      await res.arrayBuffer();
+    }
+    const res = await postMcp(`${base}/mcp`, { authorization: `Bearer ${AUTH_TOKEN}` });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).result.serverInfo.name, "bookorbit-mcp");
+  }
+});
+
+// ---- end fork: inbound auth (OAuth and path token) ----

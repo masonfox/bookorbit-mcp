@@ -1,7 +1,12 @@
+// ---- fork: inbound auth ----
 import { createHash, timingSafeEqual } from "node:crypto";
+// ---- end fork: inbound auth ----
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+// ---- fork: inbound auth ----
+import type { OAuthServer } from "./oauth.js";
+// ---- end fork: inbound auth ----
 
 /** Largest accepted POST /mcp body. */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -68,9 +73,14 @@ function drainFor(req: IncomingMessage, ms: number): Promise<void> {
   });
 }
 
+// ---- fork: inbound auth ----
 export interface McpHttpHandlerOptions {
   /** Shared secret required on `/mcp` (Bearer header or `/mcp/<token>`); unset leaves `/mcp` open. */
   authToken?: string;
+  /** OAuth server: serves `/.well-known/*` and `/oauth/*`; its access tokens are accepted on `/mcp`. */
+  oauth?: OAuthServer;
+  /** Accept `/mcp/<token>` for header-less clients (default true); false makes every `/mcp/*` a 404. */
+  pathToken?: boolean;
 }
 
 function sha256(value: string): Buffer {
@@ -91,11 +101,16 @@ function bearerValue(req: IncomingMessage): string | undefined {
 }
 
 /** 401 without reading the body: the upload is drained, never buffered or parsed. */
-function unauthorized(req: IncomingMessage, res: ServerResponse): void {
+function unauthorized(
+  req: IncomingMessage,
+  res: ServerResponse,
+  oauth: OAuthServer | undefined,
+): void {
   req.resume();
-  res.setHeader("www-authenticate", "Bearer");
+  res.setHeader("www-authenticate", oauth?.wwwAuthenticate ?? "Bearer");
   rpcError(res, 401, -32001, "Unauthorized: authentication is required.");
 }
+// ---- end fork: inbound auth ----
 
 /**
  * Stateless MCP Streamable HTTP handler. Every POST /mcp gets a fresh server
@@ -103,13 +118,20 @@ function unauthorized(req: IncomingMessage, res: ServerResponse): void {
  *
  * With `authToken`, `/mcp` requires `Authorization: Bearer <token>`, and
  * `/mcp/<token>` is accepted as an authenticated `/mcp` for header-less
- * clients. `/health` stays open. The token is never logged or echoed.
+ * clients (unless `pathToken` is false, which makes every `/mcp/*` a 404).
+ * `/health` stays open. With `oauth`, `/.well-known/*` and `/oauth/*` are
+ * served by it and its access tokens are accepted as Bearer credentials.
+ * The token is never logged or echoed.
  */
 export function createMcpHttpHandler(
   build: () => McpServer,
   options: McpHttpHandlerOptions = {},
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  // ---- fork: inbound auth ----
   const tokenDigest = options.authToken ? sha256(options.authToken) : undefined;
+  const { oauth } = options;
+  const pathToken = options.pathToken !== false;
+  // ---- end fork: inbound auth ----
   return async (req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
 
@@ -122,20 +144,29 @@ export function createMcpHttpHandler(
       return;
     }
 
-    if (tokenDigest && path.startsWith("/mcp/")) {
+    // ---- fork: inbound auth ----
+    if (oauth && (path.startsWith("/.well-known/") || path.startsWith("/oauth/"))) {
+      await oauth.handle(req, res, path);
+      return;
+    }
+    if (tokenDigest && pathToken && path.startsWith("/mcp/")) {
       // One segment equal to the token; any other /mcp/* is 401, so the
       // response never reveals which paths exist.
       if (!matchesToken(path.slice("/mcp/".length), tokenDigest)) {
-        unauthorized(req, res);
+        unauthorized(req, res, oauth);
         return;
       }
     } else if (path !== "/mcp") {
       sendJson(res, 404, { error: "Not found" });
       return;
-    } else if (tokenDigest && !matchesToken(bearerValue(req), tokenDigest)) {
-      unauthorized(req, res);
-      return;
+    } else if (tokenDigest) {
+      const bearer = bearerValue(req);
+      if (!matchesToken(bearer, tokenDigest) && !oauth?.verifyAccessToken(bearer)) {
+        unauthorized(req, res, oauth);
+        return;
+      }
     }
+    // ---- end fork: inbound auth ----
 
     if (req.method !== "POST") {
       res.setHeader("allow", "POST");

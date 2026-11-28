@@ -8,6 +8,10 @@ import { buildServer } from "./build-server.js";
 import { createMcpHttpHandler } from "./http-server.js";
 import { loadInboundAuthConfig } from "./config.js";
 import { loadAdminToolsFlag } from "./config.js";
+// ---- fork: inbound auth ----
+import { loadOAuthConfig, loadPathTokenFlag } from "./config.js";
+import { createOAuthServer } from "./oauth.js";
+// ---- end fork: inbound auth ----
 
 /**
  * HTTP mode: stateless MCP Streamable HTTP on POST /mcp. Configuration comes
@@ -20,9 +24,23 @@ function main(): void {
   if (notice) console.error(notice);
   const { host, port } = loadHttpConfig();
   const { authToken } = loadInboundAuthConfig();
+  // ---- fork: inbound auth ----
+  const { publicUrl, redirectUris } = loadOAuthConfig(process.env, authToken);
+  const pathToken = loadPathTokenFlag();
+  const oauth =
+    publicUrl && authToken
+      ? createOAuthServer({ publicUrl, secret: authToken, redirectUris })
+      : undefined;
+  // ---- end fork: inbound auth ----
   // Never log the token itself; only whether inbound auth is on.
   if (authToken) {
-    console.error("bookorbit-mcp: inbound auth enabled for /mcp.");
+    // ---- fork: inbound auth ----
+    console.error(
+      `bookorbit-mcp: inbound auth enabled for /mcp; ` +
+        `${oauth ? `OAuth on for ${publicUrl}` : "OAuth off"}; ` +
+        `path token ${pathToken ? "on" : "off"}.`,
+    );
+    // ---- end fork: inbound auth ----
   } else {
     console.error(
       "bookorbit-mcp: WARNING: /mcp is unauthenticated. Set MCP_AUTH_TOKEN " +
@@ -38,6 +56,10 @@ function main(): void {
   if (admin) console.error("bookorbit-mcp: admin tools enabled.");
   const handler = createMcpHttpHandler(() => buildServer(client, service, { admin }), {
     authToken,
+    // ---- fork: inbound auth ----
+    oauth,
+    pathToken,
+    // ---- end fork: inbound auth ----
   });
   const server = createServer((req, res) => {
     handler(req, res).catch((err: unknown) => {
