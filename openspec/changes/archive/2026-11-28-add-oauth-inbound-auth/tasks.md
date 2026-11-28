@@ -31,7 +31,7 @@
 
   Verify with tests that the metadata JSON matches the spec fields and that preflight returns 204 with CORS headers.
 
-- [ ] 3.3 Implement `POST /oauth/register`:
+- [x] 3.3 Implement `POST /oauth/register`:
   - JSON body capped at 64 KiB
   - allowlist check
   - secret auth methods downgraded to `none`
@@ -39,7 +39,7 @@
 
   Verify with tests for Claude registration, an unlisted URI (400 `invalid_redirect_uri`), a malformed body (400 `invalid_client_metadata`), a confidential client request (returned as `none`), and a client ID that still verifies after recreating the server with the same secret.
 
-- [ ] 3.4 Implement `GET`/`POST /oauth/authorize`:
+- [x] 3.4 Implement `GET`/`POST /oauth/authorize`:
   - validation in spec order
   - the consent HTML with escaping and the security headers from design decision 7
   - the secret taken only from the POST body
@@ -56,7 +56,7 @@
   - CSP, `no-store` and `X-Frame-Options` headers present
   - a client name containing `<script>` is escaped
 
-- [ ] 3.5 Implement `POST /oauth/token`:
+- [x] 3.5 Implement `POST /oauth/token`:
   - `authorization_code` grant: PKCE S256 check, client and redirect binding, 2-minute expiry, in-memory single-use `jti` map with pruning
   - `refresh_token` grant: client binding, 30-day expiry, rotation
   - `unsupported_grant_type` for anything else
