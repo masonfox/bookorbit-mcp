@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { authNotice, loadConfig, loadHttpConfig } from "../src/config.js";
 import { loadInboundAuthConfig } from "../src/config.js";
 import { loadAdminToolsFlag } from "../src/config.js";
+import { loadOAuthConfig, loadPathTokenFlag } from "../src/config.js";
 
 test("HTTP mode listens on 0.0.0.0:8000 by default", () => {
   assert.deepEqual(loadHttpConfig({}), { host: "0.0.0.0", port: 8000 });
@@ -196,4 +197,143 @@ test("an unrecognized BOOKORBIT_ADMIN_TOOLS stops startup listing accepted value
         /true, 1, yes, on/.test(error.message) &&
         /false, 0, no, off/.test(error.message),
     );
+});
+
+// ---- fork: inbound auth (OAuth and path token) ----
+
+test("MCP_AUTH_PATH_TOKEN is on when unset, empty or true/1/yes/on", () => {
+  assert.equal(loadPathTokenFlag({}), true);
+  for (const value of ["", "  ", "true", "1", "yes", "on", " ON ", "True"]) {
+    assert.equal(loadPathTokenFlag({ MCP_AUTH_PATH_TOKEN: value }), true, value);
+  }
+});
+
+test("MCP_AUTH_PATH_TOKEN accepts false/0/no/off", () => {
+  for (const value of ["false", "0", "no", "off", " OFF ", "False"]) {
+    assert.equal(loadPathTokenFlag({ MCP_AUTH_PATH_TOKEN: value }), false, value);
+  }
+});
+
+test("an unrecognized MCP_AUTH_PATH_TOKEN stops startup naming the variable", () => {
+  for (const value of ["maybe", "2", "enabled"]) {
+    assert.throws(
+      () => loadPathTokenFlag({ MCP_AUTH_PATH_TOKEN: value }),
+      /MCP_AUTH_PATH_TOKEN/,
+      value,
+    );
+  }
+});
+
+const CLAUDE_CALLBACKS = [
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+];
+
+test("OAuth is off when MCP_PUBLIC_URL is unset or empty", () => {
+  assert.deepEqual(loadOAuthConfig({}, VALID_INBOUND_TOKEN), {
+    redirectUris: CLAUDE_CALLBACKS,
+  });
+  assert.equal(
+    loadOAuthConfig({ MCP_PUBLIC_URL: "  " }, VALID_INBOUND_TOKEN).publicUrl,
+    undefined,
+  );
+  // Without a public URL, a missing token is fine.
+  assert.equal(loadOAuthConfig({}, undefined).publicUrl, undefined);
+});
+
+test("a valid MCP_PUBLIC_URL turns OAuth on with one trailing slash removed", () => {
+  assert.equal(
+    loadOAuthConfig({ MCP_PUBLIC_URL: " https://mcp.example.com/ " }, VALID_INBOUND_TOKEN)
+      .publicUrl,
+    "https://mcp.example.com",
+  );
+  assert.equal(
+    loadOAuthConfig(
+      { MCP_PUBLIC_URL: "https://mcp.example.com:8443" },
+      VALID_INBOUND_TOKEN,
+    ).publicUrl,
+    "https://mcp.example.com:8443",
+  );
+  for (const local of [
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://[::1]:8000",
+  ]) {
+    assert.equal(
+      loadOAuthConfig({ MCP_PUBLIC_URL: local }, VALID_INBOUND_TOKEN).publicUrl,
+      local,
+    );
+  }
+});
+
+test("MCP_PUBLIC_URL without MCP_AUTH_TOKEN stops startup", () => {
+  assert.throws(
+    () => loadOAuthConfig({ MCP_PUBLIC_URL: "https://mcp.example.com" }, undefined),
+    /OAuth.*requires MCP_AUTH_TOKEN/,
+  );
+});
+
+test("an invalid MCP_PUBLIC_URL stops startup naming the variable", () => {
+  for (const value of [
+    "http://mcp.example.com",
+    "https://mcp.example.com/base",
+    "https://mcp.example.com//",
+    "https://mcp.example.com/?x=1",
+    "https://mcp.example.com/#frag",
+    "https://user:pw@mcp.example.com",
+    "ftp://mcp.example.com",
+    "mcp.example.com",
+    "not a url",
+  ]) {
+    assert.throws(
+      () => loadOAuthConfig({ MCP_PUBLIC_URL: value }, VALID_INBOUND_TOKEN),
+      (error: Error) =>
+        /MCP_PUBLIC_URL/.test(error.message) &&
+        !error.message.includes(VALID_INBOUND_TOKEN),
+      value,
+    );
+  }
+});
+
+test("MCP_OAUTH_REDIRECT_URIS defaults to the Claude callbacks", () => {
+  const config = loadOAuthConfig(
+    { MCP_PUBLIC_URL: "https://mcp.example.com", MCP_OAUTH_REDIRECT_URIS: " " },
+    VALID_INBOUND_TOKEN,
+  );
+  assert.deepEqual(config.redirectUris, CLAUDE_CALLBACKS);
+});
+
+test("MCP_OAUTH_REDIRECT_URIS replaces the allowlist", () => {
+  const config = loadOAuthConfig(
+    {
+      MCP_PUBLIC_URL: "https://mcp.example.com",
+      MCP_OAUTH_REDIRECT_URIS:
+        "https://claude.ai/api/mcp/auth_callback, http://localhost:6274/oauth/callback",
+    },
+    VALID_INBOUND_TOKEN,
+  );
+  assert.deepEqual(config.redirectUris, [
+    "https://claude.ai/api/mcp/auth_callback",
+    "http://localhost:6274/oauth/callback",
+  ]);
+  assert.ok(!config.redirectUris.includes("https://claude.com/api/mcp/auth_callback"));
+});
+
+test("an invalid MCP_OAUTH_REDIRECT_URIS entry stops startup naming the variable", () => {
+  for (const value of [
+    "ftp://example.com/cb",
+    "http://example.com/cb",
+    "https://claude.ai/cb#frag",
+    "/relative/cb",
+  ]) {
+    assert.throws(
+      () =>
+        loadOAuthConfig(
+          { MCP_PUBLIC_URL: "https://mcp.example.com", MCP_OAUTH_REDIRECT_URIS: value },
+          VALID_INBOUND_TOKEN,
+        ),
+      /MCP_OAUTH_REDIRECT_URIS/,
+      value,
+    );
+  }
 });

@@ -157,3 +157,111 @@ export function loadAdminToolsFlag(env: NodeJS.ProcessEnv = process.env): boolea
       "false, 0, no, off or empty (disable).",
   );
 }
+
+// ---- fork: inbound auth ----
+
+/**
+ * Path-token switch (`MCP_AUTH_PATH_TOKEN`), on by default. Accepts
+ * true/1/yes/on/empty and false/0/no/off (trimmed, case-insensitive); any
+ * other value stops startup.
+ */
+export function loadPathTokenFlag(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = (env.MCP_AUTH_PATH_TOKEN ?? "").trim().toLowerCase();
+  if (value === "" || ADMIN_FLAG_ON.has(value)) return true;
+  if (ADMIN_FLAG_OFF.has(value)) return false;
+  throw new Error(
+    "MCP_AUTH_PATH_TOKEN must be one of true, 1, yes, on or empty (enable) or " +
+      "false, 0, no, off (disable).",
+  );
+}
+
+/** Claude's connector OAuth callbacks, the default redirect allowlist. */
+export const DEFAULT_OAUTH_REDIRECT_URIS: readonly string[] = [
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+];
+
+export interface OAuthConfig {
+  /** External origin (no trailing slash); undefined means OAuth is off. */
+  publicUrl?: string;
+  /** Redirect URIs that clients may register. */
+  redirectUris: string[];
+}
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** https, or http on a loopback host. */
+function isSecureOrLoopback(url: URL): boolean {
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))
+  );
+}
+
+/**
+ * OAuth for HTTP mode. `MCP_PUBLIC_URL` (trimmed; empty means off) must be an
+ * https origin, or http on a loopback host; one trailing slash is removed.
+ * `MCP_OAUTH_REDIRECT_URIS` is a comma list of allowed redirect URIs,
+ * defaulting to Claude's callbacks. Errors never include the auth token.
+ */
+export function loadOAuthConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  authToken: string | undefined = undefined,
+): OAuthConfig {
+  const rawRedirects = env.MCP_OAUTH_REDIRECT_URIS?.trim() ?? "";
+  const redirectUris = rawRedirects
+    ? rawRedirects
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+    : [...DEFAULT_OAUTH_REDIRECT_URIS];
+  for (const entry of redirectUris) {
+    let url: URL | undefined;
+    try {
+      url = new URL(entry);
+    } catch {
+      url = undefined;
+    }
+    if (!url || !isSecureOrLoopback(url) || entry.includes("#")) {
+      throw new Error(
+        "MCP_OAUTH_REDIRECT_URIS must be a comma-separated list of absolute https " +
+          "(or loopback http) URIs without fragments.",
+      );
+    }
+  }
+
+  const raw = env.MCP_PUBLIC_URL?.trim() ?? "";
+  if (!raw) return { redirectUris };
+  const invalid = new Error(
+    "MCP_PUBLIC_URL must be an https origin such as https://mcp.example.com " +
+      "(http is allowed only for localhost, 127.0.0.1 or [::1]), with no path, query or fragment.",
+  );
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw invalid;
+  }
+  if (
+    !isSecureOrLoopback(url) ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    raw.includes("?") ||
+    raw.includes("#") ||
+    url.username ||
+    url.password ||
+    // At most one trailing slash after the origin.
+    !/^[a-z]+:\/\/[^/]+\/?$/i.test(raw)
+  ) {
+    throw invalid;
+  }
+  if (!authToken) {
+    throw new Error(
+      "MCP_PUBLIC_URL turns on OAuth, which requires MCP_AUTH_TOKEN to be set.",
+    );
+  }
+  return { publicUrl: url.origin, redirectUris };
+}
+
+// ---- end fork: inbound auth ----
