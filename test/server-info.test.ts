@@ -164,4 +164,6 @@ test("the advertised server version matches package.json", async () => {
     await readFile(new URL("../package.json", import.meta.url), "utf8"),
   ) as { version: string };
   assert.equal(SERVER_VERSION, pkg.version);
+  // Fork: downstream version of upstream v0.4.0.
+  assert.equal(SERVER_VERSION, "0.4.0-fox.1");
 });

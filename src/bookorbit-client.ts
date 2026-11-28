@@ -807,6 +807,72 @@ export class BookOrbitClient {
     return { httpStatus: res.status, collection: parsed.data };
   }
 
+  // ---- fork: admin API surface ----
+  // Generic requests for the opt-in admin tools (src/admin-*.ts). Paths are
+  // relative to /api/v1 and may carry a query string. Kept in one block so
+  // upstream merges stay simple.
+
+  /**
+   * An authenticated read: a GET (retried once on 502/503/504 or a network
+   * error, like every upstream read), or a POST for a route BookOrbit marks
+   * read-safe (retried only when `isRetryableRequest` already lists it).
+   * Non-2xx answers throw `BookOrbitError`. The caller reads the body; see
+   * `readResponseBody`.
+   */
+  async adminRead(
+    path: string,
+    init: { method?: "GET" | "POST"; body?: unknown; signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    const method = init.method ?? "GET";
+    return this.authFetch(
+      path,
+      init.body === undefined
+        ? { method, signal: init.signal }
+        : {
+            method,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(init.body),
+            signal: init.signal,
+          },
+    );
+  }
+
+  /**
+   * An admin write, sent once and never retried. `what` names the change for
+   * error text ("the metadata update"). A 4xx throws `BookOrbitError`; a 5xx,
+   * timeout or lost connection throws `WriteNotConfirmedError`; a failed login
+   * throws `WriteNotSentError`. The body is parsed as JSON, else text, else null.
+   */
+  async adminWrite(
+    path: string,
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
+    body: unknown,
+    what: string,
+  ): Promise<{ httpStatus: number; body: unknown }> {
+    const res = await this.sendWrite(path, method, body, what);
+    return { httpStatus: res.status, body: await readResponseBody(res) };
+  }
+
+  /**
+   * Start a streaming (SSE) admin write, sent once with `Accept:
+   * text/event-stream` and the caller's signal (no default 30 s timeout).
+   * Failures before a response follow `adminWrite`. The caller reads the body
+   * (see `readSseEvents` in admin-sse.ts) and must cancel it when done.
+   */
+  async adminStream(
+    path: string,
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
+    body: unknown,
+    what: string,
+    opts: { signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    return this.sendWrite(path, method, body, what, {
+      headers: { Accept: "text/event-stream" },
+      signal: opts.signal,
+    });
+  }
+  // ---- end fork: admin API surface ----
+
   // --- discovery / browse (live, uncached) ---------------------------------
 
   /** Related books for one book: similar, same-series, or same-author. */
@@ -1429,20 +1495,22 @@ export class BookOrbitClient {
    */
   private async sendWrite(
     path: string,
-    method: "POST" | "PATCH" | "DELETE",
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
     body: unknown,
     what: string,
+    extra: { headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<Response> {
     await this.ensureAuthentication();
     try {
       return await this.authFetch(
         path,
         body === undefined
-          ? { method }
+          ? { method, headers: extra.headers, signal: extra.signal }
           : {
               method,
-              headers: { "Content-Type": "application/json" },
+              headers: { ...extra.headers, "Content-Type": "application/json" },
               body: JSON.stringify(body),
+              signal: extra.signal,
             },
       );
     } catch (error) {
@@ -1489,7 +1557,7 @@ export class BookOrbitClient {
     return this.fetchImpl(`${this.apiBase}${path}`, {
       ...init,
       headers,
-      signal: AbortSignal.timeout(30_000),
+      signal: init.signal ?? AbortSignal.timeout(30_000),
     });
   }
 
@@ -1713,3 +1781,16 @@ function statsParams(libraryIds?: number[]): URLSearchParams {
   for (const id of libraryIds ?? []) params.append("libraryIds", String(id));
   return params;
 }
+
+// ---- fork: admin API surface (helpers) ----
+/** Parse a response body as JSON, else as text; an empty body is null. */
+export async function readResponseBody(res: Response): Promise<unknown> {
+  const raw = await res.text().catch(() => "");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+// ---- end fork: admin API surface (helpers) ----

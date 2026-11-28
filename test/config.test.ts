@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { authNotice, loadConfig, loadHttpConfig } from "../src/config.js";
+import { loadInboundAuthConfig } from "../src/config.js";
+import { loadAdminToolsFlag } from "../src/config.js";
 
 test("HTTP mode listens on 0.0.0.0:8000 by default", () => {
   assert.deepEqual(loadHttpConfig({}), { host: "0.0.0.0", port: 8000 });
@@ -120,4 +122,78 @@ test("the startup notice names ignored auth variables but never their values", (
     authNotice(loadConfig({ ...URL_ONLY, BOOKORBIT_API_KEY: FAKE_KEY })),
     undefined,
   );
+});
+
+// ---- inbound auth (MCP_AUTH_TOKEN) ----
+
+const VALID_INBOUND_TOKEN = "a1".repeat(32); // 64 hex characters, synthetic
+
+test("a 64-character hex MCP_AUTH_TOKEN enables inbound auth", () => {
+  assert.deepEqual(loadInboundAuthConfig({ MCP_AUTH_TOKEN: VALID_INBOUND_TOKEN }), {
+    authToken: VALID_INBOUND_TOKEN,
+  });
+  assert.deepEqual(
+    loadInboundAuthConfig({ MCP_AUTH_TOKEN: `  ${VALID_INBOUND_TOKEN}\n` }),
+    { authToken: VALID_INBOUND_TOKEN },
+  );
+  const urlSafe = "Ab_-".repeat(8);
+  assert.equal(loadInboundAuthConfig({ MCP_AUTH_TOKEN: urlSafe }).authToken, urlSafe);
+});
+
+test("an empty or whitespace MCP_AUTH_TOKEN is treated as unset", () => {
+  for (const value of [undefined, "", "   ", "\t\n"])
+    assert.equal(loadInboundAuthConfig({ MCP_AUTH_TOKEN: value }).authToken, undefined);
+  assert.equal(loadInboundAuthConfig({}).authToken, undefined);
+});
+
+test("a short MCP_AUTH_TOKEN is rejected with guidance and without echoing it", () => {
+  const short = "b".repeat(31);
+  assert.throws(
+    () => loadInboundAuthConfig({ MCP_AUTH_TOKEN: short }),
+    (error: Error) =>
+      error.message.includes("MCP_AUTH_TOKEN") &&
+      error.message.includes("32") &&
+      error.message.includes("openssl rand -hex 32") &&
+      !error.message.includes(short),
+  );
+});
+
+test("an MCP_AUTH_TOKEN with invalid characters is rejected without echoing it", () => {
+  for (const bad of ["/", "+", "=", " "]) {
+    const value = `c${"d".repeat(20)}${bad}${"e".repeat(20)}`;
+    assert.throws(
+      () => loadInboundAuthConfig({ MCP_AUTH_TOKEN: value }),
+      (error: Error) =>
+        error.message.includes("openssl rand -hex 32") &&
+        !error.message.includes(value) &&
+        !error.message.includes("ddddd"),
+    );
+  }
+});
+
+test("BOOKORBIT_ADMIN_TOOLS is off when unset or empty", () => {
+  assert.equal(loadAdminToolsFlag({}), false);
+  assert.equal(loadAdminToolsFlag({ BOOKORBIT_ADMIN_TOOLS: "" }), false);
+  assert.equal(loadAdminToolsFlag({ BOOKORBIT_ADMIN_TOOLS: "   " }), false);
+});
+
+test("BOOKORBIT_ADMIN_TOOLS accepts true/1/yes/on, case-insensitive and trimmed", () => {
+  for (const value of ["true", "1", "yes", "on", " YES ", "On", "TRUE"])
+    assert.equal(loadAdminToolsFlag({ BOOKORBIT_ADMIN_TOOLS: value }), true, value);
+});
+
+test("BOOKORBIT_ADMIN_TOOLS accepts false/0/no/off", () => {
+  for (const value of ["false", "0", "no", "off", " Off ", "FALSE"])
+    assert.equal(loadAdminToolsFlag({ BOOKORBIT_ADMIN_TOOLS: value }), false, value);
+});
+
+test("an unrecognized BOOKORBIT_ADMIN_TOOLS stops startup listing accepted values", () => {
+  for (const value of ["enabled", "2", "y", "disable"])
+    assert.throws(
+      () => loadAdminToolsFlag({ BOOKORBIT_ADMIN_TOOLS: value }),
+      (error: Error) =>
+        /BOOKORBIT_ADMIN_TOOLS/.test(error.message) &&
+        /true, 1, yes, on/.test(error.message) &&
+        /false, 0, no, off/.test(error.message),
+    );
 });

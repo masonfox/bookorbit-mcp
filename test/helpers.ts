@@ -68,3 +68,116 @@ export function tools(client: BookOrbitClient) {
   };
   return { call, configs };
 }
+
+// ---- fork: admin test helpers ----
+// Usage (admin tool tests):
+//   const h = adminTools((path, init) => json({ id: 1 }));
+//   const { result, text, data } = await h.call("get_library", { libraryId: 1 });
+//   assert.deepEqual(h.requests, [{ method: "GET", path: "/libraries/1", headers: {...} }]);
+//   h.configs.get("book_dock_discard")!.annotations  // registered annotations
+//   h.names                                          // admin tool names, in order
+// `upstream(path, init)` sees the path without `/api/v1` and with the query;
+// `init.signal` is the caller's signal (abort tests). Requests record the
+// method, path, parsed JSON body (or raw text) and lower-cased headers minus
+// Authorization. `call` validates arguments with the tool's input shape like the
+// SDK and returns the raw result, its first text, and `data` (parsed JSON, or
+// null for an error or non-JSON text such as a truncated output).
+// For protocol-level checks use `connectServer(upstream, { admin: true })`, which
+// returns an SDK `Client` connected in memory to `buildServer(...)`.
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { buildServer } from "../src/build-server.js";
+import { registerAdminTools } from "../src/admin-tools.js";
+
+export type AdminRecorded = {
+  method: string;
+  path: string;
+  body?: unknown;
+  headers: Record<string, string>;
+};
+
+/** Like `recordingClient`, but also records headers and tolerates non-JSON bodies. */
+export function adminRecordingClient(upstream: Upstream) {
+  const requests: AdminRecorded[] = [];
+  const client = new BookOrbitClient({
+    baseUrl: "https://bookorbit.invalid",
+    token: "synthetic-session",
+    retryDelayMs: 0,
+    fetchImpl: (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const url = new URL(String(input));
+      const path = url.pathname.replace("/api/v1", "") + url.search;
+      const headers: Record<string, string> = {};
+      new Headers(init.headers).forEach((value, key) => {
+        if (key !== "authorization") headers[key] = value;
+      });
+      let body: unknown;
+      if (init.body != null) {
+        try {
+          body = JSON.parse(String(init.body));
+        } catch {
+          body = String(init.body);
+        }
+      }
+      requests.push({
+        method: init.method ?? "GET",
+        path,
+        ...(body !== undefined ? { body } : {}),
+        headers,
+      });
+      return upstream(path, init);
+    }) as typeof fetch,
+  });
+  return { client, requests };
+}
+
+/** Register only the admin tools over a recording client; see the usage note above. */
+export function adminTools(upstream: Upstream) {
+  const { client, requests } = adminRecordingClient(upstream);
+  const handlers = new Map<string, (args: never) => Promise<unknown>>();
+  const configs = new Map<string, ToolConfig & { title?: string }>();
+  const server = {
+    registerTool(name: string, cfg: ToolConfig, fn: (args: never) => Promise<unknown>) {
+      assert.ok(!configs.has(name), `duplicate tool ${name}`);
+      configs.set(name, cfg);
+      handlers.set(name, fn);
+    },
+  };
+  registerAdminTools(server as never, client);
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const fn = handlers.get(name);
+    assert.ok(fn, `missing tool ${name}`);
+    const parsed = z.object(configs.get(name)!.inputSchema).parse(args);
+    const result = (await fn(parsed as never)) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    const text = result.content[0].text;
+    let data: unknown = null;
+    if (!result.isError)
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+    return { result, text, data };
+  };
+  return { client, requests, call, configs, names: [...configs.keys()] };
+}
+
+/** An SDK client connected in memory to `buildServer` over a recording client. */
+export async function connectServer(upstream: Upstream, opts: { admin?: boolean } = {}) {
+  const { client, requests } = adminRecordingClient(upstream);
+  const server = buildServer(client, {} as BookService, opts);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const mcp = new Client({ name: "admin-test", version: "0.0.0" });
+  await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)]);
+  return {
+    mcp,
+    requests,
+    close: async () => {
+      await mcp.close();
+      await server.close();
+    },
+  };
+}
+// ---- end fork: admin test helpers ----

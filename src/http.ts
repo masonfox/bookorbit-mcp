@@ -6,6 +6,8 @@ import { BookCache } from "./cache.js";
 import { BookService } from "./book-service.js";
 import { buildServer } from "./build-server.js";
 import { createMcpHttpHandler } from "./http-server.js";
+import { loadInboundAuthConfig } from "./config.js";
+import { loadAdminToolsFlag } from "./config.js";
 
 /**
  * HTTP mode: stateless MCP Streamable HTTP on POST /mcp. Configuration comes
@@ -17,12 +19,26 @@ function main(): void {
   const notice = authNotice(config);
   if (notice) console.error(notice);
   const { host, port } = loadHttpConfig();
+  const { authToken } = loadInboundAuthConfig();
+  // Never log the token itself; only whether inbound auth is on.
+  if (authToken) {
+    console.error("bookorbit-mcp: inbound auth enabled for /mcp.");
+  } else {
+    console.error(
+      "bookorbit-mcp: WARNING: /mcp is unauthenticated. Set MCP_AUTH_TOKEN " +
+        "before exposing this server beyond a trusted network.",
+    );
+  }
 
   const client = new BookOrbitClient(config.client);
   const cache = new BookCache(config.cacheDir);
   const service = new BookService(client, cache);
 
-  const handler = createMcpHttpHandler(() => buildServer(client, service));
+  const admin = loadAdminToolsFlag();
+  if (admin) console.error("bookorbit-mcp: admin tools enabled.");
+  const handler = createMcpHttpHandler(() => buildServer(client, service, { admin }), {
+    authToken,
+  });
   const server = createServer((req, res) => {
     handler(req, res).catch((err: unknown) => {
       console.error(`MCP HTTP handler failed: ${(err as Error).message}`);

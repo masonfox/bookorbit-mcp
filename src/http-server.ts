@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -67,13 +68,48 @@ function drainFor(req: IncomingMessage, ms: number): Promise<void> {
   });
 }
 
+export interface McpHttpHandlerOptions {
+  /** Shared secret required on `/mcp` (Bearer header or `/mcp/<token>`); unset leaves `/mcp` open. */
+  authToken?: string;
+}
+
+function sha256(value: string): Buffer {
+  return createHash("sha256").update(value, "utf8").digest();
+}
+
+/** Constant-time match: both sides are sha256 digests, so lengths are always equal. */
+function matchesToken(candidate: string | undefined, expected: Buffer): boolean {
+  if (candidate === undefined) return false;
+  return timingSafeEqual(sha256(candidate), expected);
+}
+
+/** The credential from `Authorization: Bearer <value>`; the scheme is case-insensitive. */
+function bearerValue(req: IncomingMessage): string | undefined {
+  const header = req.headers.authorization;
+  if (!header) return undefined;
+  return /^bearer (.+)$/i.exec(header)?.[1];
+}
+
+/** 401 without reading the body: the upload is drained, never buffered or parsed. */
+function unauthorized(req: IncomingMessage, res: ServerResponse): void {
+  req.resume();
+  res.setHeader("www-authenticate", "Bearer");
+  rpcError(res, 401, -32001, "Unauthorized: authentication is required.");
+}
+
 /**
  * Stateless MCP Streamable HTTP handler. Every POST /mcp gets a fresh server
  * from `build()` and its own transport, both closed with the response.
+ *
+ * With `authToken`, `/mcp` requires `Authorization: Bearer <token>`, and
+ * `/mcp/<token>` is accepted as an authenticated `/mcp` for header-less
+ * clients. `/health` stays open. The token is never logged or echoed.
  */
 export function createMcpHttpHandler(
   build: () => McpServer,
+  options: McpHttpHandlerOptions = {},
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  const tokenDigest = options.authToken ? sha256(options.authToken) : undefined;
   return async (req, res) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
 
@@ -86,8 +122,18 @@ export function createMcpHttpHandler(
       return;
     }
 
-    if (path !== "/mcp") {
+    if (tokenDigest && path.startsWith("/mcp/")) {
+      // One segment equal to the token; any other /mcp/* is 401, so the
+      // response never reveals which paths exist.
+      if (!matchesToken(path.slice("/mcp/".length), tokenDigest)) {
+        unauthorized(req, res);
+        return;
+      }
+    } else if (path !== "/mcp") {
       sendJson(res, 404, { error: "Not found" });
+      return;
+    } else if (tokenDigest && !matchesToken(bearerValue(req), tokenDigest)) {
+      unauthorized(req, res);
       return;
     }
 

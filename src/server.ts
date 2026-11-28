@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { authNotice, loadConfig } from "./config.js";
+import { authNotice, loadAdminToolsFlag, loadConfig } from "./config.js";
 import { BookOrbitClient } from "./bookorbit-client.js";
 import { BookCache } from "./cache.js";
 import { BookService } from "./book-service.js";
@@ -31,7 +31,9 @@ async function main(): Promise<void> {
   const cache = new BookCache(config.cacheDir);
   const service = new BookService(client, cache);
 
-  const server = buildServer(client, service);
+  const admin = loadAdminToolsFlag();
+  if (admin) console.error("bookorbit-mcp: admin tools enabled.");
+  const server = buildServer(client, service, { admin });
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

@@ -1,0 +1,215 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  ROUTE_CATALOG,
+  checkPath,
+  findRoute,
+  matchRoutes,
+  searchRoutes,
+  type PathCheck,
+} from "../src/admin-routes.js";
+
+const entry = (method: string, path: string) =>
+  ROUTE_CATALOG.find((route) => route.method === method && route.path === path);
+
+function refused(check: PathCheck) {
+  assert.equal(check.ok, false, `expected a refusal, got ${JSON.stringify(check)}`);
+  return check as Extract<PathCheck, { ok: false }>;
+}
+
+function allowed(check: PathCheck) {
+  assert.equal(
+    check.ok,
+    true,
+    `expected the path to be allowed, got ${JSON.stringify(check)}`,
+  );
+  return check as Extract<PathCheck, { ok: true }>;
+}
+
+test("catalog holds about 984 entries with all six fields", () => {
+  assert.ok(
+    ROUTE_CATALOG.length > 950 && ROUTE_CATALOG.length < 1020,
+    `${ROUTE_CATALOG.length}`,
+  );
+  for (const route of ROUTE_CATALOG) {
+    assert.deepEqual(Object.keys(route), [
+      "method",
+      "path",
+      "handler",
+      "permissions",
+      "readKeySafe",
+      "apiKeyForbidden",
+    ]);
+    assert.match(route.method, /^(GET|POST|PUT|PATCH|DELETE|ALL)$/);
+    assert.match(route.path, /^\//);
+    assert.doesNotMatch(route.path, /^\/api\/v1/);
+    assert.ok(Array.isArray(route.permissions));
+    assert.equal(typeof route.readKeySafe, "boolean");
+    assert.equal(typeof route.apiKeyForbidden, "boolean");
+  }
+  assert.ok(!ROUTE_CATALOG.some((route) => route.path.startsWith("/kobo/:deviceToken")));
+});
+
+test("catalog records the v3.10.0 policy flags", () => {
+  assert.equal(entry("GET", "/jobs")?.apiKeyForbidden, true);
+  assert.equal(entry("POST", "/books/query")?.readKeySafe, true);
+  // AllowApiKey on an InteractiveOnly controller.
+  assert.equal(entry("GET", "/auth/me")?.apiKeyForbidden, false);
+  // RequireAppAttest.
+  assert.equal(entry("GET", "/smart-scopes/:id/books")?.apiKeyForbidden, true);
+  // Inherited handlers from the taxonomy base controller.
+  assert.equal(entry("POST", "/genres/:id/books/query")?.readKeySafe, true);
+  assert.equal(entry("POST", "/tags/:id/books/query")?.readKeySafe, true);
+  assert.deepEqual(entry("POST", "/book-dock/finalize/preview")?.permissions, [
+    "book_dock_access",
+    "library_upload",
+  ]);
+});
+
+test("findRoute matches :param segments and prefers literal segments", () => {
+  assert.equal(findRoute("GET", "/books/42")?.path, "/books/:id");
+  assert.equal(findRoute("get", "/books/42/")?.path, "/books/:id");
+  assert.equal(findRoute("POST", "/books/query")?.path, "/books/query");
+  assert.equal(findRoute("GET", "/libraries/2")?.path, "/libraries/:id");
+  assert.equal(findRoute("GET", "/does-not-exist"), undefined);
+  assert.equal(findRoute("DELETE", "/books/query"), undefined);
+  assert.ok(
+    matchRoutes("GET", "/BOOKS/42").length > 0,
+    "literal segments are case-insensitive",
+  );
+});
+
+test("checkPath allows a catalogued param route without a warning", () => {
+  const check = allowed(checkPath("GET", "/books/42"));
+  assert.equal(check.path, "/books/42");
+  assert.equal(check.route?.path, "/books/:id");
+  assert.equal(check.warning, undefined);
+});
+
+test("checkPath normalizes an /api/v1 prefix and a trailing slash", () => {
+  const check = allowed(checkPath("GET", " /api/v1/books/42/ "));
+  assert.equal(check.path, "/books/42");
+  assert.equal(check.route?.path, "/books/:id");
+});
+
+test("checkPath refuses unsafe path syntax", () => {
+  for (const path of [
+    "/books/../api-keys",
+    "..",
+    "https://evil.example/x",
+    "http:/x",
+    "//evil.example/x",
+    "/books//42",
+    "/books\\42",
+    "/books/42?x=1",
+    "/books/42#frag",
+    "/books/%2e%2e/api-keys",
+    "/books%2F42",
+    "/books/4 2",
+    "books/42",
+    "",
+  ]) {
+    const check = refused(checkPath("GET", path));
+    assert.equal(check.reason, "unsafe-path", path);
+    assert.match(check.hint, /starts with '\/'/);
+  }
+});
+
+test("checkPath refuses /auth routes except GET /auth/me", () => {
+  for (const [method, path] of [
+    ["POST", "/auth/logout"],
+    ["GET", "/auth"],
+    ["POST", "/auth/me"],
+    ["GET", "/Auth/sessions"],
+    ["GET", "/api/v1/auth/oidc/config"],
+  ]) {
+    const check = refused(checkPath(method, path));
+    assert.equal(check.reason, "auth-route", `${method} ${path}`);
+    assert.match(check.hint, /GET \/auth\/me/);
+  }
+  const me = allowed(checkPath("GET", "/auth/me"));
+  assert.equal(me.route?.handler, "AuthController.me");
+  assert.equal(me.warning, undefined);
+  // /authors is not an auth route.
+  assert.equal(checkPath("GET", "/authors").ok, true);
+});
+
+test("checkPath refuses interactive-only routes with a hint", () => {
+  const jobs = refused(checkPath("GET", "/jobs"));
+  assert.equal(jobs.reason, "api-key-forbidden");
+  assert.match(jobs.message, /refuses API keys/);
+  assert.match(jobs.hint, /Jobs page/);
+  assert.equal(jobs.route?.path, "/jobs");
+
+  const keys = refused(checkPath("GET", "/api-keys"));
+  assert.equal(keys.reason, "api-key-forbidden");
+  assert.match(keys.hint, /API keys/);
+});
+
+test("checkPath refuses App Attest routes with a hint", () => {
+  const check = refused(checkPath("GET", "/smart-scopes/7/books"));
+  assert.equal(check.reason, "api-key-forbidden");
+  assert.equal(check.route?.path, "/smart-scopes/:id/books");
+  assert.match(check.hint, /App Attest/);
+});
+
+test("checkPath allows unknown routes with a not-in-catalog warning", () => {
+  const check = allowed(checkPath("GET", "/does-not-exist"));
+  assert.equal(check.path, "/does-not-exist");
+  assert.equal(check.route, undefined);
+  assert.match(check.warning ?? "", /not found in the BookOrbit v3\.10\.0 route catalog/);
+
+  const write = allowed(checkPath("PUT", "/does-not-exist/9"));
+  assert.match(write.warning ?? "", /PUT \/does-not-exist\/9/);
+});
+
+test("readOnly allows GET and read-safe POST, refuses other writes", () => {
+  assert.equal(
+    allowed(checkPath("POST", "/books/query", { readOnly: true })).route?.readKeySafe,
+    true,
+  );
+  assert.equal(
+    allowed(checkPath("GET", "/libraries/2", { readOnly: true })).warning,
+    undefined,
+  );
+
+  const unsafe = refused(
+    checkPath("POST", "/books/bulk-edit-metadata", { readOnly: true }),
+  );
+  assert.equal(unsafe.reason, "not-read-safe");
+  assert.match(unsafe.hint, /api_write/);
+
+  assert.equal(
+    refused(checkPath("POST", "/nope", { readOnly: true })).reason,
+    "not-read-safe",
+  );
+  assert.equal(
+    refused(checkPath("DELETE", "/books/42", { readOnly: true })).reason,
+    "not-read-safe",
+  );
+  // Without readOnly the same POST is allowed (api_write).
+  assert.equal(checkPath("POST", "/books/bulk-edit-metadata").ok, true);
+});
+
+test("searchRoutes filters by prefix, method and search with total and limit", () => {
+  const dock = searchRoutes({ prefix: "/book-dock", method: "post" });
+  assert.ok(dock.total > 0);
+  assert.equal(dock.routes.length, Math.min(dock.total, 50));
+  for (const route of dock.routes) {
+    assert.equal(route.method, "POST");
+    assert.ok(route.path.startsWith("/book-dock"));
+  }
+
+  const byHandler = searchRoutes({ search: "bookdockcontroller.previewfinalize" });
+  assert.deepEqual(
+    byHandler.routes.map((route) => `${route.method} ${route.path}`),
+    ["POST /book-dock/finalize/preview"],
+  );
+
+  const all = searchRoutes();
+  assert.equal(all.total, ROUTE_CATALOG.length);
+  assert.equal(all.routes.length, 50);
+  assert.equal(searchRoutes({ limit: 1000 }).routes.length, 200);
+  assert.equal(searchRoutes({ limit: 0 }).routes.length, 1);
+  assert.equal(searchRoutes({ search: "zz-no-such-route" }).total, 0);
+});

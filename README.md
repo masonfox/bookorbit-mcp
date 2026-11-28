@@ -2,6 +2,8 @@
 
 An [MCP](https://modelcontextprotocol.io) server for finding books, reading EPUB text, and inspecting your library and reading history in a self-hosted [BookOrbit](https://github.com/bookorbit/bookorbit) instance.
 
+> **This repository (`masonfox/bookorbit-mcp`, version `0.4.0-fox.1`) is a downstream variant of [joshstrange/bookorbit-mcp](https://github.com/joshstrange/bookorbit-mcp).** It adds opt-in admin tools and inbound authentication for HTTP mode; with their env vars unset it behaves exactly like upstream v0.4.0, which the sections below describe. See [Fork additions](#fork-additions-admin-tools-and-inbound-auth).
+
 MCP **v0.4.0** targets **BookOrbit v3.10.0**. It exposes **60 tools**: 52 read-only tools and 8 write tools, the beta `request_book` and the [writes](#writes) to your own reading state and collections. Read-only describes the operation: `query_books`, `get_genre_books`, `get_library_facets` and request-availability checks use safe POST queries. MCP tool annotations mark `search_requestable_books`, `search_author_metadata` and `request_book` as open-world, because BookOrbit queries external metadata providers for them; `request_book` is also non-destructive and non-idempotent. Every write's description starts with `WRITE:`.
 
 ## How it works
@@ -222,6 +224,139 @@ The `Dockerfile` builds `docker.io/joshstrange/bookorbit-mcp` (`node:24-slim`, `
 docker build -t bookorbit-mcp .
 docker run --rm -p 8000:8000 -e BOOKORBIT_URL=... -e BOOKORBIT_USERNAME=... -e BOOKORBIT_PASSWORD=... bookorbit-mcp
 ```
+
+## Fork additions: admin tools and inbound auth
+
+This downstream variant lives in its own repository, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork). Upstream changes are merged from the `upstream` remote (`joshstrange/bookorbit-mcp`); most fork code is in new `src/admin-*.ts` files, and the few edits to upstream files sit in marked blocks, so merges stay small. Both additions are **opt-in**: with the two variables below unset, the tool list, server instructions and HTTP routes are identical to upstream's, apart from a stderr warning that `/mcp` is unauthenticated.
+
+| Variable                | Mode       | Notes                                                                                                                                                                                                                                               |
+| ----------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MCP_AUTH_TOKEN`        | HTTP only  | Shared secret for inbound auth: at least 32 characters of `A-Z a-z 0-9 _ -` (surrounding whitespace trimmed; empty means unset). Any other value stops startup with an error that never echoes the value. Generate one with `openssl rand -hex 32`. |
+| `BOOKORBIT_ADMIN_TOOLS` | stdio/HTTP | `true`, `1`, `yes` or `on` (case-insensitive) registers the admin tools below and appends a short admin note to the server instructions. Unset, empty, `false`, `0`, `no` or `off` keeps them off (the default); any other value stops startup.     |
+
+### Inbound auth
+
+With `MCP_AUTH_TOKEN` set, every MCP request must carry the token, in either form:
+
+- `POST /mcp` with `Authorization: Bearer <token>` (scheme case-insensitive). **Prefer the header wherever the client supports it.**
+- `POST /mcp/<token>`, for clients that cannot send custom headers, such as Claude custom connectors.
+
+The token is compared in constant time. Anything else, including any other path under `/mcp/`, gets `401` with `WWW-Authenticate: Bearer` and a JSON-RPC error body, before the request body is read. `GET`/`HEAD /health` stays open. Without a token, `/mcp/<anything>` is a `404` as upstream. The token is never logged: the startup line says only whether inbound auth is enabled and shows the endpoint as `/mcp`.
+
+A path token can leak through proxy, Cloudflare or client logs. Use a **64-hex token** (`openssl rand -hex 32`), keep it out of screenshots and shared configs, **rotate it** (change the env var, restart, update the connector URL) if it may have been exposed, and send the header instead wherever a client allows.
+
+### Admin tools
+
+`BOOKORBIT_ADMIN_TOOLS=true` adds the tools below to the upstream set, in both stdio and HTTP mode. They change **library-wide** state for every user, so call them only on an explicit request. Every tool that can change state has a description starting with `WRITE:`, `readOnlyHint: false`, and `destructiveHint: true` where it overwrites, discards or deletes data; `openWorldHint` is set only where BookOrbit contacts external metadata providers. Admin writes are sent **once and never retried**: a 5xx, timeout or dropped connection is reported as an unconfirmed outcome with what to check first, a 4xx as a refusal. Bulk tools take explicit IDs only (never `selectAll` or a query selection), paged tools take one-based `page`, and output is capped at about 60,000 characters with a truncation note saying how to narrow the request.
+
+**Metadata** (all need `library_edit_metadata`)
+
+| Tool                                                     | What it does                                                                                                                                                                                       |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `update_book_metadata(bookId, metadata, syncFileWrite?)` | WRITE: `PATCH /books/{id}/metadata` with the given fields; common fields are typed and other `UpdateBookMetadataDto` fields pass through. Locked fields are ignored silently.                      |
+| `set_metadata_locks(bookId, lockedFields)`               | WRITE: replace the whole lock set; an empty list unlocks every field.                                                                                                                              |
+| `preview_metadata_refresh(bookId)`                       | Provider refresh preview, saving nothing. Open-world. BookOrbit doesn't mark the route read-safe, so a read-only key gets 403.                                                                     |
+| `refresh_book_metadata(bookId)`                          | WRITE: refresh one book from providers, overwriting unlocked fields.                                                                                                                               |
+| `bulk_edit_metadata(bookIds, fields)`                    | WRITE: edit 1–50 books: authors/genres/tags/narrators by `add`/`remove`/`replace`, single values for series name, publisher, language and edition, year fields, series memberships.                |
+| `bulk_refresh_metadata(bookIds, ignoreCache?)`           | WRITE: start a background refresh of 1–200 books; returns the run ID and first event, then disconnects (the run continues; follow it on BookOrbit's Jobs page). At most 10 runs may be unfinished. |
+
+**Book Dock** (the import queue; all need `book_dock_access`)
+
+| Tool                                                                    | What it does                                                                                                                                       |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_book_dock_summary()`                                               | Summary and statistics.                                                                                                                            |
+| `list_book_dock_files(status?, needsReview?, readyToFile?, search?, …)` | One page of files; `status` filters `pending`, `ready` or `error` only; `limit` 1–100 (default 20).                                                |
+| `get_book_dock_file(fileId)`                                            | One file with its embedded, fetched and selected metadata and target.                                                                              |
+| `get_library(libraryId)`                                                | A library with its `folders` (`folderId`, `path`), for targets. Admin-only; needs only access to the library.                                      |
+| `update_book_dock_file(fileId, selectedMetadata?, targetLibraryId?, …)` | WRITE: change one file's selected metadata and/or target; `null` clears a target.                                                                  |
+| `book_dock_apply_fetched(fileIds)`                                      | WRITE: replace the selected metadata with the fetched metadata.                                                                                    |
+| `book_dock_retry_fetch(fileIds)`                                        | WRITE: queue another fetch for files in error.                                                                                                     |
+| `book_dock_set_target(fileIds, targetLibraryId, targetFolderId)`        | WRITE: set the target library and folder.                                                                                                          |
+| `book_dock_preview_finalize(fileIds, defaultLibraryId?, …, overrides?)` | Preview filing: files nothing, but BookOrbit treats it as a write route, so it needs a **write** key plus **`library_upload`**.                    |
+| `book_dock_finalize(fileIds, defaultLibraryId?, …, overrides?)`         | WRITE: file into libraries. Needs **`library_upload`**. Not idempotent: after an unconfirmed outcome check `list_book_dock_files` before retrying. |
+| `book_dock_discard(fileIds)`                                            | WRITE: remove files from the dock; they cannot be recovered through the MCP.                                                                       |
+| `book_dock_control(action)`                                             | WRITE: `pause`, `resume` or `rescan`. Needs `manage_book_dock`.                                                                                    |
+
+`fileIds` is 1–100 unique IDs. `defaultLibraryId` and `defaultFolderId` go together or not at all.
+
+**Library maintenance**
+
+| Tool                                                       | What it does                                                                                                                                    | Permission                 |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| `scan_library(libraryId)`                                  | WRITE: start a background scan (`202` = scan started).                                                                                          | `manage_libraries`         |
+| `get_scan_history(libraryId, limit?)`                      | Recent scans; `limit` 1–50, default 5.                                                                                                          | `manage_libraries`         |
+| `refresh_library_covers(libraryId)`                        | WRITE: re-extract every cover in the library in the background.                                                                                 | `manage_libraries`         |
+| `get_metadata_fetch_status()`                              | Automatic metadata fetch status.                                                                                                                | `manage_metadata_config`   |
+| `get_metadata_fetch_failures(page?, limit?)`               | Failed fetches; `limit` 1–100, default 50.                                                                                                      | `manage_metadata_config`   |
+| `metadata_fetch_control(action, libraryId?, ignoreCache?)` | WRITE: `run` (optionally one library), `pause`, `resume`, `cancel`, `retry_failed`. Open-world.                                                 | `manage_metadata_config`   |
+| `get_missing_resources()`                                  | Read-only missing-files and broken-cover report. No clean or sweep tools are offered.                                                           | **`library_delete_books`** |
+| `write_metadata_to_files(libraryId, dryRun?)`              | WRITE: write stored metadata into the library's book files. `dryRun` defaults to `true`; `false` rewrites files. Waits up to about 280 seconds. | `library_edit_metadata`    |
+
+BookOrbit v3.10.0 requires **`library_delete_books`** for `GET /maintenance/missing-resources`, even though the tool only reads; grant it only if you want that report.
+
+**API escape hatch**
+
+| Tool                                                 | What it does                                                                                                                                                           |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_api_routes(search?, method?, prefix?, limit?)` | Search the committed BookOrbit v3.10.0 route catalog (`src/admin-routes.json`): method, path, handler, permissions, `readKeySafe`, `apiKeyForbidden`. No network call. |
+| `api_get(path, query?, method?)`                     | One `GET`, or a body-less `POST` only to a route the catalog marks `readKeySafe`; other POSTs are refused and pointed at `api_write`.                                  |
+| `api_write(method, path, query?, body?)`             | WRITE: one `POST`, `PUT`, `PATCH` or `DELETE` with an optional JSON body. Destructive and not idempotent.                                                              |
+
+Both request tools refuse, without sending, paths with `..`, a URL scheme, `//`, `\`, `?` or `#`; `/auth` routes other than `GET /auth/me`; and catalog routes BookOrbit closes to API keys (interactive-only routes such as `/jobs`, and App Attest routes). A path not in the catalog is still sent, with a warning. Permissions are whatever the route requires (`list_api_routes` shows them). The catalog is regenerated with `scripts/generate-route-catalog.mts` against a BookOrbit checkout.
+
+### API key permissions
+
+Use a **write** API key (`BOOKORBIT_API_KEY`); a read-only key gets 403 on every admin write and on `preview_metadata_refresh` and `book_dock_preview_finalize`. Grant only the permissions for the groups you use; the key is the real boundary on what `api_write` can reach.
+
+| Group               | Permissions                                                                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Metadata            | `library_edit_metadata`                                                                                                                                             |
+| Book Dock           | `book_dock_access`; `library_upload` for preview/finalize; `manage_book_dock` for `book_dock_control`                                                               |
+| Library maintenance | `manage_libraries` (scans, covers); `manage_metadata_config` (metadata fetch); `library_delete_books` (missing resources); `library_edit_metadata` (write to files) |
+| API escape hatch    | Whatever each route requires                                                                                                                                        |
+
+### Docker Compose (Dockge)
+
+Build from this repository and join the network BookOrbit runs on (here an external `foxlan` network, with BookOrbit reachable as `bookorbit:3000`). Put the secrets in Dockge's `.env`, not in the compose file.
+
+```yaml
+services:
+  bookorbit-mcp:
+    build: https://github.com/masonfox/bookorbit-mcp.git#main
+    image: bookorbit-mcp:fox
+    container_name: bookorbit-mcp
+    restart: unless-stopped
+    environment:
+      BOOKORBIT_URL: http://bookorbit:3000
+      BOOKORBIT_API_KEY: ${BOOKORBIT_API_KEY}
+      BOOKORBIT_ADMIN_TOOLS: "true"
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN}
+      CACHE_DIR: /cache
+    volumes:
+      - ./cache:/cache
+    networks:
+      - foxlan
+
+networks:
+  foxlan:
+    external: true
+```
+
+No port is published: the Cloudflare tunnel connector on the same network reaches `http://bookorbit-mcp:8000`. If the repository is private, build from a local checkout (`build: /path/to/bookorbit-mcp`) or pull `ghcr.io/masonfox/bookorbit-mcp` instead (see below). Check the file with `docker compose config`.
+
+### Cloudflare tunnel and Claude connector
+
+Point a tunnel public hostname at `http://bookorbit-mcp:8000`. Don't put Cloudflare Access in front of it: Claude custom connectors can't complete an Access login, so `MCP_AUTH_TOKEN` is the gate. Add the connector in Claude with the path-token URL:
+
+```text
+https://<host>/mcp/<MCP_AUTH_TOKEN>
+```
+
+**Long streams:** Cloudflare's proxy times out a response after roughly 100 seconds, and a `write_metadata_to_files` call holds the MCP response open for up to about 280 seconds. On a large library the tunnel may cut the call first; BookOrbit then cancels the run when the client disconnects, so some files may already be written. Run with `dryRun: true` first and, for a real write, prefer smaller libraries or run it over a direct connection (stdio, or HTTP on the LAN). The tool reports cancellation clearly, and the run can be repeated. `bulk_refresh_metadata` is unaffected: it returns after the first event and the run continues on the server.
+
+### GHCR image
+
+`.github/workflows/ghcr.yml` runs the five checks and pushes `ghcr.io/masonfox/bookorbit-mcp` (`latest` on `main`, the tag for `v*` tags, `sha-<7>`) with the workflow's `GITHUB_TOKEN`. It only runs in `masonfox/bookorbit-mcp`. Upstream's Docker Hub workflow (`container-image.yml`) is left untouched; without Docker Hub secrets it fails in this repository and can be disabled in the Actions settings.
 
 ## Development
 
