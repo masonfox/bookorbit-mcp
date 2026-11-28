@@ -8,7 +8,7 @@ export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** How long an oversized upload may keep streaming after its 413. */
 const DRAIN_AFTER_413_MS = 5_000;
 
-class BodyTooLargeError extends Error {}
+export class BodyTooLargeError extends Error {}
 
 function sendJson(res: ServerResponse, status: number, body: unknown, extra = {}): void {
   if (res.headersSent) {
@@ -23,7 +23,7 @@ function rpcError(res: ServerResponse, status: number, code: number, message: st
   sendJson(res, status, { jsonrpc: "2.0", error: { code, message }, id: null });
 }
 
-function readBody(req: IncomingMessage, limit: number): Promise<string> {
+export function readBody(req: IncomingMessage, limit: number): Promise<string> {
   const declared = Number(req.headers["content-length"]);
   if (Number.isFinite(declared) && declared > limit) {
     req.resume();
