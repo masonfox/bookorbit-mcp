@@ -668,7 +668,7 @@ export const listApiRoutesInputShape = {
     .describe("Routes to return, 1-200 (default 50)."),
 };
 
-/** api_get: GET, or a bodiless POST to a route the catalog marks read-safe. */
+/** api_get: GET, or a POST (optionally with a JSON body) to a route the catalog marks read-safe. */
 export const apiGetInputShape = {
   path: apiPath,
   query: apiQuery,
@@ -676,7 +676,14 @@ export const apiGetInputShape = {
     .enum(["GET", "POST"])
     .optional()
     .describe(
-      "GET (default), or POST with no body only for routes marked readKeySafe in list_api_routes.",
+      "GET (default), or POST only for routes marked readKeySafe in list_api_routes.",
+    ),
+  body: z
+    .union([z.record(z.unknown()), z.array(z.unknown())])
+    .optional()
+    .describe(
+      "JSON object or array sent with a read-safe POST (e.g. a BookQuery for " +
+        "/collections/{id}/books/query); omit to send none. Refused with GET. Check the route's DTO first.",
     ),
 };
 

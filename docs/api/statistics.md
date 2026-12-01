@@ -26,6 +26,11 @@ Every endpoint accepts the same optional filter (`StatisticsFilterQueryDto`):
 | `granularity` | enum | Optional. `monthly` (default) or `yearly`.                      |
 | `range`       | enum | Optional. `last-year`, `last-5-years`, or `all-time` (default). |
 
+Every other endpoint accepts `libraryIds` only. BookOrbit validates queries with
+`forbidNonWhitelisted`, so an undeclared parameter is rejected with **400** ("property range
+should not exist"), not ignored. `get_library_statistic` therefore refuses `granularity`/`range`
+before sending unless `kind` is `books-added-over-time`.
+
 ## The `StatisticsResult` envelope
 
 Most endpoints wrap their data in a generic envelope:

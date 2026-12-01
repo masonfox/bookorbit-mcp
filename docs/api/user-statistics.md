@@ -28,8 +28,23 @@ Most endpoints accept the same two optional filters (from `UserDailyReadingQuery
 | `libraryIds` | integer[] (repeatable) | Restrict to one or more libraries. Repeat the key (`?libraryIds=1&libraryIds=2`) or send a single value. Omitted ⇒ all libraries the user can see. |
 | `days`       | integer, `1`–`3650`    | Size of the trailing look-back window, counted back from today (UTC). Each endpoint has its own default (noted below).                             |
 
-Endpoints that take neither, or additional, params say so explicitly. `days` is ignored by
-`summary` and `session-timeline`.
+Endpoints that take neither, or additional, params say so explicitly. `summary` and
+`session-timeline` do not accept `days`.
+
+**Unknown parameters are rejected, not ignored.** BookOrbit validates queries with
+`forbidNonWhitelisted`, so a parameter the endpoint's DTO doesn't declare fails with **400**
+("property days should not exist"). Per kind, besides `libraryIds`:
+
+| Kind(s)                  | DTO                            | Also accepts                           |
+| ------------------------ | ------------------------------ | -------------------------------------- |
+| `session-timeline`       | `UserSessionTimelineQueryDto`  | `year`, `week`                         |
+| `goal-trajectory`        | `UserGoalTrajectoryQueryDto`   | `days`, `comparePrevious`, `goalBooks` |
+| the other 14 chart kinds | `UserDailyReadingQueryDto`     | `days`, `comparePrevious`              |
+| `summary`                | `UserStatisticsFilterQueryDto` | nothing else                           |
+
+`comparePrevious` is accepted by every `UserDailyReadingQueryDto` kind but only
+`progress-funnel` uses it. `get_reading_statistic` refuses a mismatched parameter before
+sending.
 
 ---
 

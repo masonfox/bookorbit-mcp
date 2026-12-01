@@ -5,6 +5,7 @@ import {
   checkPath,
   findRoute,
   matchRoutes,
+  matchRoutesIn,
   searchRoutes,
   type PathCheck,
 } from "../src/admin-routes.js";
@@ -26,11 +27,8 @@ function allowed(check: PathCheck) {
   return check as Extract<PathCheck, { ok: true }>;
 }
 
-test("catalog holds about 984 entries with all six fields", () => {
-  assert.ok(
-    ROUTE_CATALOG.length > 950 && ROUTE_CATALOG.length < 1020,
-    `${ROUTE_CATALOG.length}`,
-  );
+test("catalog holds 987 entries with all six fields", () => {
+  assert.equal(ROUTE_CATALOG.length, 987);
   for (const route of ROUTE_CATALOG) {
     assert.deepEqual(Object.keys(route), [
       "method",
@@ -48,6 +46,34 @@ test("catalog holds about 984 entries with all six fields", () => {
     assert.equal(typeof route.apiKeyForbidden, "boolean");
   }
   assert.ok(!ROUTE_CATALOG.some((route) => route.path.startsWith("/kobo/:deviceToken")));
+});
+
+test("catalog includes the four @Sse routes as GET", () => {
+  const sse = [
+    ["/metadata-fetch/stream", "MetadataFetchController.stream", []],
+    ["/authors/metadata/stream", "AuthorsController.streamMetadata", []],
+    [
+      "/hardcover/sync/stream",
+      "HardcoverController.getSyncStatusStream",
+      ["hardcover_sync"],
+    ],
+    [
+      "/storygraph/sync/stream",
+      "StorygraphController.getSyncStatusStream",
+      ["storygraph_sync"],
+    ],
+  ] as const;
+  for (const [path, handler, permissions] of sse) {
+    const route = entry("GET", path);
+    assert.ok(route, path);
+    assert.equal(route.handler, handler);
+    assert.deepEqual(route.permissions, permissions);
+    assert.equal(route.apiKeyForbidden, false);
+  }
+  assert.equal(
+    searchRoutes({ search: "/metadata-fetch/stream" }).routes[0]?.method,
+    "GET",
+  );
 });
 
 test("catalog records the v3.10.0 policy flags", () => {
@@ -77,6 +103,50 @@ test("findRoute matches :param segments and prefers literal segments", () => {
     matchRoutes("GET", "/BOOKS/42").length > 0,
     "literal segments are case-insensitive",
   );
+});
+
+test("a trailing * matches one or more remaining segments", () => {
+  assert.equal(
+    findRoute("GET", "/epub/42/file/OEBPS/ch1.xhtml")?.path,
+    "/epub/:bookId/file/*",
+  );
+  assert.equal(findRoute("GET", "/epub/42/file/ch1.xhtml")?.path, "/epub/:bookId/file/*");
+  assert.equal(
+    findRoute("GET", "/epub/42/media-overlay/file/OEBPS/smil/ch1.smil")?.path,
+    "/epub/:bookId/media-overlay/file/*",
+  );
+  // The wildcard needs at least one segment.
+  assert.ok(
+    !matchRoutes("GET", "/epub/42/file").some((r) => r.path === "/epub/:bookId/file/*"),
+  );
+  assert.ok(
+    !matchRoutes("GET", "/epub/42/file/").some((r) => r.path === "/epub/:bookId/file/*"),
+  );
+  const check = allowed(checkPath("GET", "/epub/42/file/OEBPS/ch1.xhtml"));
+  assert.equal(check.route?.path, "/epub/:bookId/file/*");
+  assert.equal(check.warning, undefined);
+});
+
+test("a trailing * ranks below literal and :param segments", () => {
+  const route = (path: string) => ({
+    method: "GET",
+    path,
+    handler: `Synthetic.${path}`,
+    permissions: [],
+    readKeySafe: false,
+    apiKeyForbidden: false,
+  });
+  const synthetic = [
+    route("/files/*"),
+    route("/files/:name"),
+    route("/files/readme"),
+    route("/files/:name/*"),
+  ];
+  const order = (path: string) =>
+    matchRoutesIn(synthetic, "GET", path).map((r) => r.path);
+  assert.deepEqual(order("/files/readme"), ["/files/readme", "/files/:name", "/files/*"]);
+  assert.deepEqual(order("/files/a/b"), ["/files/:name/*", "/files/*"]);
+  assert.deepEqual(order("/files"), []);
 });
 
 test("checkPath allows a catalogued param route without a warning", () => {

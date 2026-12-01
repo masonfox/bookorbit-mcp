@@ -224,7 +224,7 @@ test("getLibraryStatistic builds path, repeats libraryIds, and scopes extra para
     "GET https://ex.com/api/v1/statistics/format-distribution?libraryIds=1&libraryIds=2",
   );
 
-  // granularity/range are forwarded (only meaningful for books-added-over-time).
+  // granularity/range are forwarded for books-added-over-time (BooksOverTimeQueryDto).
   await client.getLibraryStatistic("books-added-over-time", {
     libraryIds: [3],
     granularity: "yearly",
@@ -234,6 +234,14 @@ test("getLibraryStatistic builds path, repeats libraryIds, and scopes extra para
     calls.at(-1),
     "GET https://ex.com/api/v1/statistics/books-added-over-time?libraryIds=3&granularity=yearly&range=all-time",
   );
+
+  // Other kinds use StatisticsFilterQueryDto (libraryIds only): refused, nothing sent.
+  const before = calls.length;
+  await assert.rejects(
+    client.getLibraryStatistic("top-authors", { range: "last-year" }),
+    /'range' applies only to books-added-over-time/,
+  );
+  assert.equal(calls.length, before);
 });
 
 test("getUserStatistic forwards days and per-kind extras", async () => {
@@ -267,6 +275,28 @@ test("getUserStatistic forwards days and per-kind extras", async () => {
     calls.at(-1),
     "GET https://ex.com/api/v1/user-statistics/goal-trajectory?libraryIds=1&goalBooks=24",
   );
+
+  await client.getUserStatistic("session-timeline", { year: 2026, week: 10 });
+  assert.equal(
+    calls.at(-1),
+    "GET https://ex.com/api/v1/user-statistics/session-timeline?year=2026&week=10",
+  );
+
+  // Parameters the kind's DTO doesn't declare are refused; nothing is sent.
+  const before = calls.length;
+  await assert.rejects(
+    client.getUserStatistic("session-timeline", { days: 30 }),
+    /'days' applies to every kind except session-timeline/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("daily-reading", { goalBooks: 12 }),
+    /'goalBooks' applies only to goal-trajectory/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("peak-hours", { year: 2026 }),
+    /'year' applies only to session-timeline/,
+  );
+  assert.equal(calls.length, before);
 });
 
 test("dashboard, shelf, collection and author-metadata build the right paths", async () => {
