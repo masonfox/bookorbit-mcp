@@ -77,6 +77,39 @@ test("an unconfirmed delete is reported once and points to get_reading_history",
   }
 });
 
+test("the client rejects a 200 as an unconfirmed removal", async () => {
+  const { client, requests } = recordingClient(() => json({ ok: true }, 200));
+  await assert.rejects(
+    client.deleteReadingHistoryEntry(77),
+    (error: unknown) =>
+      error instanceof WriteNotConfirmedError &&
+      /answered 200 instead of 204 No Content/.test(error.message),
+  );
+  assert.equal(requests.length, 1);
+});
+
+test("a 2xx other than 204 is reported as unconfirmed after a single request", async () => {
+  const replies = [
+    () =>
+      new Response("<html><body>Login</body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      }),
+    () => json({ removed: true }, 200),
+    () => new Response(null, { status: 202 }),
+  ];
+  for (const [index, reply] of replies.entries()) {
+    const { client, requests } = recordingClient(reply);
+    const out = await tools(client).call("delete_reading_history_entry", {
+      attemptId: 77,
+    });
+    assert.equal(out.result.isError, true, String(index));
+    assert.match(out.text, /Could not confirm removing the read/, String(index));
+    assert.match(out.text, /unconfirmed; check get_reading_history/, String(index));
+    assert.equal(requests.length, 1, String(index));
+  }
+});
+
 test("delete_reading_history_entry is a labelled destructive write", () => {
   const { configs } = tools(recordingClient(noContent).client);
   const config = configs.get("delete_reading_history_entry")!;

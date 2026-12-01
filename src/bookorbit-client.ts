@@ -825,6 +825,12 @@ export class BookOrbitClient {
       "removing the read",
     );
     await res.body?.cancel().catch(() => undefined);
+    // BookOrbit confirms the removal only with 204; any other 2xx (or a
+    // redirect followed to a 200 page) is not a confirmation. Never resent.
+    if (res.status !== 204)
+      throw new WriteNotConfirmedError(
+        `Could not confirm removing the read; BookOrbit answered ${res.status} instead of 204 No Content (it may or may not have removed it).`,
+      );
     return { httpStatus: res.status, attemptId };
   }
   // ---- end fork: BookOrbit v3.11 ----
