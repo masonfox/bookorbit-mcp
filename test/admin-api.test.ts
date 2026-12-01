@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { buildQuery } from "../src/admin-api-tools.js";
 import { adminTools, json } from "./helpers.js";
 
@@ -174,6 +175,68 @@ test("api_get sends a bodiless POST to a read-safe route", async () => {
   assert.ok(!result.isError);
   assert.deepEqual(paths(h), ["POST /books/query"]);
   assert.equal(h.requests[0].body, undefined);
+  assert.equal(h.requests[0].headers["content-type"], undefined);
+});
+
+test("api_get sends a JSON body with a read-safe POST", async () => {
+  const h = adminTools(() => json({ content: [], totalElements: 0 }));
+  const { result, data } = await h.call("api_get", {
+    method: "POST",
+    path: "/collections/3/books/query",
+    body: { page: 0, size: 10 },
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(paths(h), ["POST /collections/3/books/query"]);
+  assert.deepEqual(h.requests[0].body, { page: 0, size: 10 });
+  assert.equal(h.requests[0].headers["content-type"], "application/json");
+  const out = data as Record<string, unknown>;
+  assert.equal((out.route as { path: string }).path, "/collections/:id/books/query");
+  assert.equal(out.warning, undefined);
+});
+
+test("api_get accepts a JSON array body on a read-safe POST", async () => {
+  const h = ok();
+  const { result } = await h.call("api_get", {
+    method: "POST",
+    path: "/books/query",
+    body: [1, 2],
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(h.requests[0].body, [1, 2]);
+});
+
+test("api_get refuses a body with GET before sending", async () => {
+  const h = ok();
+  for (const args of [
+    { path: "/libraries/2", body: { a: 1 } },
+    { path: "/libraries/2", method: "GET", body: [] },
+  ]) {
+    const { result, text } = await h.call("api_get", args);
+    assert.equal(result.isError, true);
+    assert.match(text, /body can only be sent with method POST/);
+    assert.match(text, /No request was sent/);
+  }
+  assert.equal(h.requests.length, 0);
+});
+
+test("api_get refuses a body on a POST that is not read-safe", async () => {
+  const h = ok();
+  const { result, text } = await h.call("api_get", {
+    method: "POST",
+    path: "/books/bulk-edit-metadata",
+    body: { bookIds: [1] },
+  });
+  assert.equal(result.isError, true);
+  assert.match(text, /api_write/);
+  assert.equal(h.requests.length, 0);
+});
+
+test("api_get body schema accepts only a JSON object or array", () => {
+  const h = ok();
+  const shape = z.object(h.configs.get("api_get")!.inputSchema);
+  assert.ok(shape.safeParse({ path: "/books/query", body: "text" }).success === false);
+  assert.ok(shape.safeParse({ path: "/books/query", body: 3 }).success === false);
+  assert.ok(shape.safeParse({ path: "/books/query", body: {} }).success);
 });
 
 test("api_get refuses a POST to a route that is not read-safe and names api_write", async () => {

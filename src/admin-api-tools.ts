@@ -111,7 +111,7 @@ export function registerApiAdminTools(server: McpServer, client: BookOrbitClient
         `Search the committed BookOrbit ${ROUTE_CATALOG_VERSION} API route catalog (no network call) for use with api_get and api_write. ` +
         "Filters: search (case-insensitive substring of path or handler), method, prefix (e.g. /book-dock); " +
         `limit 1-200 (default ${ROUTE_SEARCH_DEFAULT_LIMIT}). Returns { total, routes } where each route has method, path (relative to /api/v1, ` +
-        ":param segments), handler, permissions, readKeySafe (a POST api_get may call) and apiKeyForbidden (both request tools refuse it).",
+        ":param segments), handler, permissions, readKeySafe (a POST api_get may call, with an optional JSON body) and apiKeyForbidden (both request tools refuse it).",
       inputSchema: listApiRoutesInputShape,
     },
     async ({ search, method, prefix, limit }) =>
@@ -136,19 +136,30 @@ export function registerApiAdminTools(server: McpServer, client: BookOrbitClient
       annotations: ADMIN_READ_ANNOTATIONS,
       description:
         "Escape hatch: send one read request to any BookOrbit /api/v1 path not covered by a dedicated tool, and return the status and body (capped). " +
-        "Sends GET, or a POST with no body only when list_api_routes marks the route readKeySafe; other POSTs are refused (use api_write). " +
+        "Sends GET, or a POST only when list_api_routes marks the route readKeySafe, with an optional JSON body (object or array); other POSTs are refused (use api_write), and a body with GET is refused. " +
         "Refuses, without sending, paths with '..', a URL scheme, '//', '\\', '?', '#', /auth routes other than /auth/me, and routes BookOrbit closes to API keys (e.g. /jobs, App Attest routes). " +
         `A path missing from the ${ROUTE_CATALOG_VERSION} catalog is still sent, with a warning. Find paths with list_api_routes; query values go in query (arrays repeat the key). ` +
         "Server-sent event streams (text/event-stream) are closed at once and reported as an error.",
       inputSchema: apiGetInputShape,
     },
-    async ({ path, query, method }) => {
+    async ({ path, query, method, body }) => {
       const verb = method ?? "GET";
+      if (verb === "GET" && body !== undefined) {
+        return fail(
+          "Refused: a body can only be sent with method POST to a readKeySafe route.\n" +
+            "Hint: Put GET parameters in query, or set method: POST for a read-safe query route.\n" +
+            "No request was sent.",
+        );
+      }
       const check = checkPath(verb, path, { readOnly: true });
       if (!check.ok) return refusal(check);
       const target = check.path + buildQuery(query);
       const result = await guard(async () => {
-        const res = await client.adminRead(target, { method: verb });
+        // checkPath (readOnly) only lets a POST through for a readKeySafe route.
+        const res = await client.adminRead(
+          target,
+          body === undefined ? { method: verb } : { method: verb, body },
+        );
         const streaming = eventStreamRefusal(res, `${verb} ${target}`, check.path);
         if (streaming) return streaming;
         return okCapped(
