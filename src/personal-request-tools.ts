@@ -135,8 +135,22 @@ function shapeBulkResult(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as { updated?: unknown; failed?: unknown; removed?: unknown };
   if (!Array.isArray(b.updated) || !Array.isArray(b.failed)) return null;
-  const isObject = (m: unknown) => typeof m === "object" && m !== null;
-  if (!b.updated.every(isObject) || !b.failed.every(isObject)) return null;
+  // Every row must be a plain record with a usable request ID and, where
+  // present, correctly typed outcome fields; anything else uses the fallback.
+  const optional = (v: unknown, type: "string" | "boolean") =>
+    v === undefined || v === null || typeof v === type;
+  const isRecord = (m: unknown): m is Record<string, unknown> =>
+    typeof m === "object" && m !== null && !Array.isArray(m);
+  const isRow = (m: unknown): m is Record<string, unknown> =>
+    isRecord(m) &&
+    Number.isInteger(m.id) &&
+    (m.id as number) > 0 &&
+    optional(m.title, "string");
+  const isUpdated = (m: unknown) =>
+    isRow(m) && optional(m.status, "string") && optional(m.dismissed, "boolean");
+  const isFailed = (m: unknown) =>
+    isRow(m) && optional(m.reason, "string") && optional(m.errorCode, "string");
+  if (!b.updated.every(isUpdated) || !b.failed.every(isFailed)) return null;
   // `removed` holds bare request IDs (numbers), not items.
   if (
     b.removed !== undefined &&
@@ -245,13 +259,14 @@ export function registerPersonalRequestTools(
           `the bulk ${action} of book requests`,
         );
         const shaped = shapeBulkResult(result.body);
+        // The note precedes the raw payload so the output cap cannot cut it.
         if (!shaped)
           return okPersonal({
             httpStatus: result.httpStatus,
             action,
             requestIds: ids,
-            result: result.body,
             note: "BookOrbit's answer did not list updated and failed requests; check each request before acting again.",
+            result: result.body,
           });
         return okPersonal(
           fitBulkOutput({

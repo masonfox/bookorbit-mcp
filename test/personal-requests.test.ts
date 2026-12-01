@@ -106,6 +106,11 @@ test("manage_book_requests passes a malformed envelope through with the same not
     { updated: [null], failed: [] },
     { updated: [], failed: [7] },
     { updated: [], failed: [], removed: [{ id: 5 }] },
+    { updated: [[]], failed: [] },
+    { updated: [{}], failed: [] },
+    { updated: [{ id: "5" }], failed: [] },
+    { updated: [{ id: 5, status: 3 }], failed: [] },
+    { updated: [], failed: [{ id: 5, reason: { text: "no" } }] },
   ]) {
     const h = personalTools(() => json(body));
     const { result, data } = await h.call("manage_book_requests", {
@@ -118,6 +123,23 @@ test("manage_book_requests passes a malformed envelope through with the same not
     assert.deepEqual(d.result, body);
     assert.match(d.note, /did not list updated and failed/);
   }
+});
+
+test("manage_book_requests keeps the fallback note when a malformed answer is cut by the cap", async () => {
+  const body = {
+    updated: [null, { id: 5, title: "x".repeat(65_000), status: "cancelled" }],
+    failed: [],
+  };
+  const h = personalTools(() => json(body));
+  const { result, text } = await h.call("manage_book_requests", {
+    action: "cancel",
+    requestIds: [5],
+  });
+  assert.ok(!result.isError);
+  assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length}`);
+  assert.match(text, /\[output truncated\]/);
+  assert.match(text, /did not list updated and failed requests; check each request/);
+  assert.doesNotMatch(text, /"updatedIds"/);
 });
 
 test(`manage_book_requests refuses ${BOOK_REQUEST_BULK_LIMIT + 1} IDs, none, zero and unknown actions before sending`, async () => {
