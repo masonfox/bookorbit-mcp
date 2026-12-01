@@ -28,6 +28,9 @@ type Handler = (args: Record<string, unknown>) => Promise<{
   isError?: boolean;
 }>;
 
+/** Statistics client calls made by the stub, to prove refusals send nothing. */
+const statisticCalls: string[] = [];
+
 /** Minimal fake McpServer capturing registered tool handlers. */
 function fakeServer() {
   const handlers = new Map<string, Handler>();
@@ -406,9 +409,11 @@ function stubClient() {
       return { echoedKind: kind, echoedQ: q, sample: [{ name: "Author Name" }] };
     },
     async getLibraryStatistic(kind: string, opts?: unknown) {
+      statisticCalls.push(`library:${kind}`);
       return { echoedKind: kind, echoedOpts: opts ?? null, items: [] };
     },
     async getUserStatistic(kind: string, opts?: unknown) {
+      statisticCalls.push(`user:${kind}`);
       return { echoedKind: kind, echoedOpts: opts ?? null };
     },
     async getDashboardWidget(kind: string) {
@@ -717,6 +722,62 @@ test("get_library_statistic forwards kind + libraryIds and wraps the passthrough
   assert.equal(data.kind, "top-authors");
   assert.equal(data.data.echoedKind, "top-authors");
   assert.deepEqual(data.data.echoedOpts.libraryIds, [1, 2]);
+});
+
+test("get_library_statistic sends granularity/range for books-added-over-time", async () => {
+  const { call } = await setup();
+  const { data } = await call("get_library_statistic", {
+    kind: "books-added-over-time",
+    granularity: "yearly",
+    range: "all-time",
+  });
+  assert.equal(data.data.echoedOpts.granularity, "yearly");
+  assert.equal(data.data.echoedOpts.range, "all-time");
+});
+
+test("get_library_statistic refuses range/granularity on other kinds before sending", async () => {
+  const { call } = await setup();
+  statisticCalls.length = 0;
+  const { res } = await call("get_library_statistic", {
+    kind: "top-authors",
+    range: "last-year",
+  });
+  assert.equal(res.isError, true);
+  const text = res.content[0]!.text!;
+  assert.match(text, /'range' applies only to books-added-over-time, not top-authors/);
+  assert.match(text, /No request was sent/);
+  assert.deepEqual(statisticCalls, []);
+
+  const g = await call("get_library_statistic", {
+    kind: "genre-distribution",
+    granularity: "monthly",
+  });
+  assert.equal(g.res.isError, true);
+  assert.match(
+    g.res.content[0]!.text!,
+    /'granularity' applies only to books-added-over-time/,
+  );
+  assert.deepEqual(statisticCalls, []);
+});
+
+test("statistics tool descriptions don't claim parameters are ignored", async () => {
+  const descriptions = new Map<string, string>();
+  const server = {
+    registerTool(name: string, cfg: { description?: string }) {
+      descriptions.set(name, cfg.description ?? "");
+    },
+  };
+  const dir = await mkdtemp(join(tmpdir(), "bookorbit-tools-"));
+  registerTools(
+    server as never,
+    stubClient(),
+    new BookService(stubClient(), new BookCache(dir)),
+  );
+  for (const name of ["get_library_statistic"]) {
+    const d = descriptions.get(name);
+    assert.ok(d, `${name} registered`);
+    assert.doesNotMatch(d, /ignor/i, `${name} description`);
+  }
 });
 
 test("get_reading_statistic forwards per-kind extras", async () => {

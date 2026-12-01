@@ -31,6 +31,7 @@ import {
   sessionInputShape,
 } from "./tool-inputs.js";
 import { smartScopeBooksInputShape } from "./query-schema.js";
+import { unsupportedLibraryStatParam } from "./statistics-params.js";
 import type { BookService } from "./book-service.js";
 import {
   BOOK_SHELF_TYPES,
@@ -863,8 +864,9 @@ export function registerTools(
         "- Relationships: genre-cooccurrence, acquisition-lag-scatter.\n" +
         "- Metadata health: metadata-completeness, library-metadata-completeness, " +
         "metadata-score-distribution, metadata-freshness-gauge, library-integrity-gauge.\n" +
-        "Optionally restrict to one or more libraryIds. 'granularity' and 'range' apply only " +
-        "to books-added-over-time.",
+        "Optionally restrict to one or more libraryIds (every kind). 'granularity' and 'range' " +
+        "are accepted only by books-added-over-time; supplying either with another kind is " +
+        "refused before sending (BookOrbit rejects it with 400).",
       inputSchema: {
         kind: z.enum(LIBRARY_STAT_KINDS).describe("Which library statistic to fetch."),
         libraryIds: z
@@ -876,15 +878,21 @@ export function registerTools(
         granularity: z
           .enum(["monthly", "yearly"])
           .optional()
-          .describe("Only for books-added-over-time. Default monthly."),
+          .describe(
+            "Only for books-added-over-time (refused otherwise). Default monthly.",
+          ),
         range: z
           .enum(["last-year", "last-5-years", "all-time"])
           .optional()
-          .describe("Only for books-added-over-time. Default all-time."),
+          .describe(
+            "Only for books-added-over-time (refused otherwise). Default all-time.",
+          ),
       },
     },
     async ({ kind, libraryIds, granularity, range }) =>
       guard(async () => {
+        const refusal = unsupportedLibraryStatParam(kind, { granularity, range });
+        if (refusal) return fail(`${refusal}\nNo request was sent.`);
         const data = await client.getLibraryStatistic(kind, {
           libraryIds,
           granularity,

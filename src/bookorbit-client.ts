@@ -75,6 +75,7 @@ import type {
   UserStatKind,
 } from "./types.js";
 import { UNGUARDED_WIDGET_KINDS } from "./types.js";
+import { unsupportedLibraryStatParam } from "./statistics-params.js";
 import type { TaxonomySummary } from "./api-schemas.js";
 
 /** How similar/related books are looked up (GET /books/{id}/...). */
@@ -1160,8 +1161,10 @@ export class BookOrbitClient {
 
   /**
    * One library-wide statistics chart (distributions, timelines, top-N, gauges).
-   * Optionally scoped to `libraryIds`. Only `books-added-over-time` honors
-   * `granularity`/`range`. Pre-aggregated body is passed through as-is.
+   * Optionally scoped to `libraryIds`. Only `books-added-over-time` accepts
+   * `granularity`/`range`; BookOrbit rejects them (400) on every other kind, so
+   * they throw here before anything is sent. Pre-aggregated body is passed
+   * through as-is.
    */
   async getLibraryStatistic(
     kind: LibraryStatKind,
@@ -1171,6 +1174,11 @@ export class BookOrbitClient {
       range?: "last-year" | "last-5-years" | "all-time";
     },
   ): Promise<unknown> {
+    const refusal = unsupportedLibraryStatParam(kind, {
+      granularity: opts?.granularity,
+      range: opts?.range,
+    });
+    if (refusal) throw new Error(refusal);
     const params = statsParams(opts?.libraryIds);
     if (opts?.granularity != null) params.set("granularity", opts.granularity);
     if (opts?.range != null) params.set("range", opts.range);
