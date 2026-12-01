@@ -32,7 +32,7 @@
  *   }
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -190,8 +190,16 @@ async function main(): Promise<void> {
 function isEntryPoint(): boolean {
   const entry = process.argv[1];
   if (!entry) return false;
+  // Real paths, so running the script through a symlink still counts as the entry point.
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
   const normalize = (p: string) =>
-    process.platform === "win32" ? resolve(p).toLowerCase() : resolve(p);
+    process.platform === "win32" ? real(p).toLowerCase() : real(p);
   return normalize(entry) === normalize(fileURLToPath(import.meta.url));
 }
 
