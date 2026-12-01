@@ -91,11 +91,13 @@ task is responsible for bumping `trackedVersion` once it lands its review, in th
 as the new `docs/coverage-review-*.md` — never bump it any other way, or the tracking
 silently goes stale again.
 
-**As of this writing, BookOrbit is already one release ahead** (`v3.11.0` released
-2026-11-30, release notes: purely visual "Nostalgia glow" theming, no API changes visible in
-the excerpt) **of the v3.10.0 baseline** — so the very first run of this workflow is expected
-to open one real audit task. That's a feature, not a bug: it proves the pipeline against a
-real gap instead of a synthetic one.
+**Expected result for the checked-in baseline**: the committed state file already tracks
+`v3.11.0` (the v3.11 audit landed as `docs/coverage-review-2026-12.md`), so while
+`v3.11.0` is BookOrbit's latest release a run reports `gapAuditNeeded: false` and creates
+no audit task; it only updates `lastCheckedAt`/`lastCheckedVersion`. To validate task
+creation end to end, run it from a scratch copy of the repo (for example a throwaway
+`git worktree`) with `trackedVersion` temporarily set lower (e.g. `v3.10.0`), confirm the
+task is created, then discard the copy. Never commit the lowered baseline.
 
 ### 2. What performs the API evaluation
 
