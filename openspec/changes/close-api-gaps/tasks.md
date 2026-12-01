@@ -46,7 +46,7 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 ## 7. Integration (serial, after groups 2-6 merge)
 
 - [x] 7.1 Pin `PERSONAL_TOOL_COUNT`/`PERSONAL_WRITE_TOOL_COUNT` in `test/admin-gating.test.ts`; update `README.md` tool list, `CLAUDE.md` fork section (counts, approved writes, new files), `CHANGELOG.md`, `docs/api/README.md`. Verify: gating tests pass and counts in docs match.
-- [ ] 7.2 Write `docs/api-gap-resolution.md` mapping every `API_GAP_REPORT.md` gap to resolved (tool) or deferred (reason). Verify: every §3, §4 (P1-P4, interactive-only, P3 rows) and §5 item appears.
+- [x] 7.2 Write `docs/api-gap-resolution.md` mapping every `API_GAP_REPORT.md` gap to resolved (tool) or deferred (reason). Verify: every §3, §4 (P1-P4, interactive-only, P3 rows) and §5 item appears.
 - [ ] 7.3 Full check run (format, lint, typecheck, test, build) on the merged branch and a protocol-level `tools/list` check in both admin modes. Verify: all pass; `git status` clean.
 
 ## Workflow follow-up
