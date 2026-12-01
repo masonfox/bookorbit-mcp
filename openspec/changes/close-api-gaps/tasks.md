@@ -4,7 +4,7 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 1. Scaffold (serial, before fan-out)
 
-- [ ] 1.1 Add `src/personal-tools.ts` (registrar, neutral re-exports of `adminWriteGuard`/`okCapped`/annotation presets) and five empty group registrars (`personal-request-tools.ts`, `personal-annotation-tools.ts`, `personal-reading-tools.ts`, `personal-shelf-tools.ts`, `personal-read-tools.ts`); call `registerPersonalTools` from a fork block in `build-server.ts`; add `personalTools(upstream)` to the fork block of `test/helpers.ts`; make `test/admin-gating.test.ts` derive the default surface as upstream + personal names. Verify: all five checks pass with zero personal tools registered.
+- [x] 1.1 Add `src/personal-tools.ts` (registrar, neutral re-exports of `adminWriteGuard`/`okCapped`/annotation presets) and five empty group registrars (`personal-request-tools.ts`, `personal-annotation-tools.ts`, `personal-reading-tools.ts`, `personal-shelf-tools.ts`, `personal-read-tools.ts`); call `registerPersonalTools` from a fork block in `build-server.ts`; add `personalTools(upstream)` to the fork block of `test/helpers.ts`; make `test/admin-gating.test.ts` derive the default surface as upstream + personal names. Verify: all five checks pass with zero personal tools registered.
 
 ## 2. Fixes cluster (worker A)
 
