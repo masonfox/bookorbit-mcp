@@ -67,18 +67,17 @@ test("manage_book_requests cancel sends de-duplicated { ids } once and reports p
   assert.ok(!(d.updatedIds as number[]).includes(9));
 });
 
-test("manage_book_requests routes each action to its own path", async () => {
+test("manage_book_requests sends dismiss, restore and leave to their own paths with de-duplicated { ids }", async () => {
   const h = personalTools(() => json({ updated: [], failed: [] }));
   for (const action of ["dismiss", "restore", "leave"])
-    await h.call("manage_book_requests", { action, requestIds: [2] });
-  assert.deepEqual(
-    h.requests.map((r) => `${r.method} ${r.path}`),
-    [
-      "POST /book-requests/dismiss",
-      "POST /book-requests/restore",
-      "POST /book-requests/leave",
-    ],
-  );
+    await h.call("manage_book_requests", { action, requestIds: [2, 3, 2] });
+  const record = (action: string) => ({
+    method: "POST",
+    path: `/book-requests/${action}`,
+    body: { ids: [2, 3] },
+    headers: { "content-type": "application/json" },
+  });
+  assert.deepEqual(h.requests, [record("dismiss"), record("restore"), record("leave")]);
 });
 
 test("manage_book_requests leave reports removed IDs", async () => {
