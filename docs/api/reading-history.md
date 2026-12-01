@@ -1,6 +1,6 @@
 # Reading history
 
-The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every route below. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
+The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every GET route below; the rating PATCH needs a password login or a write key. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
 
 These tools replace the removed `get_reading_activity` where possible: see [reading activity](reading-activity.md) for the App-Attest-guarded routes that have no replacement.
 
@@ -97,4 +97,10 @@ MCP tool: `get_reading_history_summary(year?, quarter?)`. Both absent means all 
 
 MCP tool: `get_reading_history_marks(attemptId)`. A bounded preview: at most 3 highlights (`{ id, text, note, color, chapterTitle, createdAt }`) and 2 journal entries (`{ id, body, chapterTitle, createdAt }`) made between the read's start and finish; `highlightCount` and `journalCount` are the totals. A read whose book was deleted, or that has no `endedOn`, returns zeros and empty arrays. Another user's attempt is 404 `Read not found`; the MCP hint points to `get_reading_history`.
 
-`PATCH /reading-history/{attemptId}/rating` is a write and is not used.
+## `PATCH /api/v1/reading-history/{attemptId}/rating`
+
+MCP tool: `set_read_rating(attemptId, rating)` (fork: default-mode personal tool, labelled `WRITE:`, sent once and never retried). The body is `UpdateReadRatingDto` `{ rating }`: whole stars 1–5, or `null` to clear; `rating` must be present. The MCP refuses other values before sending.
+
+This rates one finished read. `set_rating` rates the book as a whole, so with this tool each reread can carry its own rating. `attemptId` is the `attemptId` from `get_reading_history`, or the `id` of a closed attempt from `get_reading_attempts`. An open attempt, a deleted attempt or another user's attempt gets 404 `Read not found`.
+
+If the attempt is the book's latest completed read, BookOrbit also sets the book's rating to the same value, through the bulk rating path. A book whose `rating` field is locked keeps its rating, and no error is raised. The answer is `{ rating, bookRatingChanged }`. `bookRatingChanged` says whether the book's rating was targeted, and stays true even when a lock skipped it. The route needs no permission. A read-only API key gets 403 `API_KEY_READ_ONLY`, because it is not a GET. The reading-history summary cache for the user is cleared.

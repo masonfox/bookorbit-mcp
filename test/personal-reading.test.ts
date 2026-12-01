@@ -313,3 +313,76 @@ test("set_read_rating: 504 is unconfirmed, 404 is a plain refusal", async () => 
   assert.doesNotMatch(r.text, /Outcome unconfirmed/);
   assert.equal(refused.requests.length, 1);
 });
+
+// ---- 5.3 personal note ----
+
+const bookDetail = (personalNote: string | null) => ({
+  id: 8,
+  title: "Synthetic Book",
+  personalNote,
+  personalNoteUpdatedAt: personalNote ? "2026-12-01T10:00:00.000Z" : null,
+});
+
+test("set_personal_note is a WRITE: overwrite", () => {
+  const h = personalTools(() => json({}));
+  const cfg = h.configs.get("set_personal_note");
+  assert.ok(cfg?.description?.startsWith("WRITE:"));
+  assert.deepEqual(cfg.annotations, PERSONAL_OVERWRITE_ANNOTATIONS);
+  assert.match(cfg.description, /PATCH \/books\/\{bookId\}\/personal-note/);
+});
+
+test("set_personal_note sends the note with one PATCH and returns only the note fields", async () => {
+  const h = personalTools(() => json(bookDetail("Lent to Sam")));
+  const { result, data } = await h.call("set_personal_note", {
+    bookId: 8,
+    note: "Lent to Sam",
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "PATCH");
+  assert.equal(h.requests[0].path, "/books/8/personal-note");
+  assert.deepEqual(h.requests[0].body, { note: "Lent to Sam" });
+  assert.deepEqual(data, {
+    httpStatus: 200,
+    bookId: 8,
+    personalNote: "Lent to Sam",
+    personalNoteUpdatedAt: "2026-12-01T10:00:00.000Z",
+  });
+});
+
+test("set_personal_note sends null to clear", async () => {
+  const h = personalTools(() => json(bookDetail(null)));
+  const { data } = await h.call("set_personal_note", { bookId: 8, note: null });
+  assert.deepEqual(h.requests[0].body, { note: null });
+  assert.equal((data as { personalNote: unknown }).personalNote, null);
+});
+
+test("set_personal_note accepts 10,000 characters and refuses more before sending", async () => {
+  const h = personalTools(() => json(bookDetail("x")));
+  await assert.rejects(
+    h.call("set_personal_note", { bookId: 8, note: "x".repeat(10_001) }),
+  );
+  await assert.rejects(h.call("set_personal_note", { bookId: 8 }));
+  assert.equal(h.requests.length, 0);
+  await h.call("set_personal_note", { bookId: 8, note: "x".repeat(10_000) });
+  assert.equal(h.requests.length, 1);
+});
+
+test("set_personal_note notes an answer without personalNote", async () => {
+  const h = personalTools(() => json({ id: 8 }));
+  const { data } = await h.call("set_personal_note", { bookId: 8, note: "n" });
+  assert.match((data as { note: string }).note, /get_book/);
+});
+
+test("set_personal_note: 504 is unconfirmed, 404 is a plain refusal", async () => {
+  const timeout = personalTools(gatewayTimeout);
+  const t = await timeout.call("set_personal_note", { bookId: 8, note: "n" });
+  assert.match(t.text, /Outcome unconfirmed/);
+  assert.match(t.text, /get_book/);
+  assert.equal(timeout.requests.length, 1);
+  const refused = personalTools(() => json({ message: "Book not found" }, 404));
+  const r = await refused.call("set_personal_note", { bookId: 8, note: "n" });
+  assert.ok(r.result.isError);
+  assert.doesNotMatch(r.text, /Outcome unconfirmed/);
+  assert.equal(refused.requests.length, 1);
+});

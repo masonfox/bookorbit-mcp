@@ -80,3 +80,17 @@ export const setReadRatingInputShape = {
     .nullable()
     .describe("Whole stars 1-5, or null to clear this read's rating."),
 };
+
+/** UpdatePersonalNoteDto: `@MaxLength(10000)`. */
+export const MAX_PERSONAL_NOTE_LENGTH = 10_000;
+
+export const setPersonalNoteInputShape = {
+  bookId,
+  note: z
+    .string()
+    .max(MAX_PERSONAL_NOTE_LENGTH)
+    .nullable()
+    .describe(
+      `The note, at most ${MAX_PERSONAL_NOTE_LENGTH} characters; replaces the whole note. null (or a blank string) clears it.`,
+    ),
+};
