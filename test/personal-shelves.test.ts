@@ -6,10 +6,18 @@ import {
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
+  definedFields,
 } from "../src/personal-tools.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the personal shelf tools (tasks 6.1-6.4 of close-api-gaps). */
+
+test("definedFields drops only undefined fields and keeps null, false and 0", () => {
+  const body = definedFields({ a: undefined, b: null, c: false, d: 0, e: "", f: "x" });
+  assert.deepEqual(body, { b: null, c: false, d: 0, e: "", f: "x" });
+  assert.equal(Object.hasOwn(body, "a"), false);
+  assert.deepEqual(definedFields({ a: undefined }), {});
+});
 
 const SCOPE = {
   id: 4,

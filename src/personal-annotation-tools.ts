@@ -6,6 +6,7 @@ import {
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
+  definedFields,
   okPersonal,
   personalWriteGuard,
   refuseInput,
@@ -52,13 +53,6 @@ const EXPORT_ROW_LIMIT = 5000;
 const EXPORT_HINT =
   "The export is longer than this tool returns: narrow it with bookId, status, dateFrom/dateTo, colors, styles, origins, chapter, search, hasNote or needsReview.";
 
-/** Copy the keys whose value is not `undefined` (send only what the caller gave). */
-function defined<T extends object>(fields: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(fields).filter(([, value]) => value !== undefined),
-  ) as Partial<T>;
-}
-
 export function registerPersonalAnnotationTools(
   server: McpServer,
   client: BookOrbitClient,
@@ -87,7 +81,7 @@ export function registerPersonalAnnotationTools(
         const result = await client.adminWrite(
           `/books/${bookId}/annotations`,
           "POST",
-          defined({ text, cfi, pdf, bookFileId, color, style, note, chapterTitle }),
+          definedFields({ text, cfi, pdf, bookFileId, color, style, note, chapterTitle }),
           "the annotation creation",
         );
         return okPersonal({
@@ -110,7 +104,7 @@ export function registerPersonalAnnotationTools(
       inputSchema: updateAnnotationInputShape,
     },
     async ({ bookId, annotationId, note, color, style, starred }) => {
-      const body = defined({ note, color, style, starred });
+      const body = definedFields({ note, color, style, starred });
       if (Object.keys(body).length === 0)
         return refuseInput(
           "Give at least one of note, color, style or starred to change.",
@@ -205,7 +199,7 @@ export function registerPersonalAnnotationTools(
         const result = await client.adminWrite(
           "/annotations/bulk",
           "POST",
-          { ids, action, ...defined({ color, style }) },
+          { ids, action, ...definedFields({ color, style }) },
           `the bulk annotation ${action}`,
         );
         const affected = (result.body as { affected?: unknown } | null)?.affected;
@@ -243,7 +237,7 @@ export function registerPersonalAnnotationTools(
         const result = await client.adminWrite(
           `/books/${bookId}/bookmarks`,
           "POST",
-          defined({ bookFileId, cfi, title }),
+          definedFields({ bookFileId, cfi, title }),
           "the bookmark creation",
         );
         return okPersonal({
@@ -264,7 +258,7 @@ export function registerPersonalAnnotationTools(
       inputSchema: updateBookmarkInputShape,
     },
     async ({ bookId, bookmarkId, title, note }) => {
-      const body = defined({ title, note });
+      const body = definedFields({ title, note });
       if (Object.keys(body).length === 0)
         return refuseInput("Give at least one of title or note to change.");
       return personalWriteGuard(async () => {

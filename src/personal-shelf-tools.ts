@@ -10,6 +10,7 @@ import {
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
+  definedFields,
   okPersonal,
   personalWriteGuard,
   refuseInput,
@@ -24,11 +25,6 @@ import {
   updateSmartScopeInputShape,
 } from "./personal-shelf-schema.js";
 import { errorText, fail, guard } from "./tool-utils.js";
-
-/** Drop undefined entries, so only the fields the caller supplied are sent (the DTOs forbid extras). */
-function definedFields(fields: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
-}
 
 const CHECK_SCOPES = "check the scope list with list_smart_scopes (or get_smart_scope)";
 const DUPLICATE_NAME_NOTE =

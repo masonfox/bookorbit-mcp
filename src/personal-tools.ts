@@ -77,6 +77,17 @@ export const personalWriteGuard: (
   check: string,
 ) => Promise<ToolResult> = adminWriteGuard;
 
+/**
+ * Copy the keys whose value is not `undefined`, keeping `null`, `false` and
+ * `0`, so a write sends only the fields the caller gave (the DTOs forbid
+ * extras, and an empty result means an empty update).
+ */
+export function definedFields<T extends object>(fields: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
+
 /** An input refusal found before sending: the reason, then that nothing was sent. */
 export function refuseInput(message: string): ToolResult {
   return fail(`${message}\nNo request was sent.`);
