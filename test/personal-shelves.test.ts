@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PERSONAL_READ_ANNOTATIONS } from "../src/personal-tools.js";
+import {
+  PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_READ_ANNOTATIONS,
+  PERSONAL_WRITE_ANNOTATIONS,
+} from "../src/personal-tools.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the personal shelf tools (tasks 6.1-6.4 of close-api-gaps). */
@@ -54,4 +59,231 @@ test("get_smart_scope reports a 403 as an error", async () => {
   const { result, text } = await h.call("get_smart_scope", { scopeId: 9 });
   assert.equal(result.isError, true);
   assert.match(text, /No access/);
+});
+
+// ---- 6.2 create / update / delete ----
+
+const RULE = SCOPE.filter;
+
+test("smart-scope writes are labelled WRITE: with the right annotations", () => {
+  const h = personalTools(() => json({}));
+  const expect = {
+    create_smart_scope: PERSONAL_WRITE_ANNOTATIONS,
+    update_smart_scope: PERSONAL_OVERWRITE_ANNOTATIONS,
+    delete_smart_scope: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  };
+  for (const [name, annotations] of Object.entries(expect)) {
+    const cfg = h.configs.get(name)!;
+    assert.match(cfg.description!, /^WRITE:/, name);
+    assert.deepEqual(cfg.annotations, annotations, name);
+    assert.equal(cfg.annotations!.readOnlyHint, false, name);
+  }
+  assert.equal(h.configs.get("delete_smart_scope")!.annotations!.destructiveHint, true);
+});
+
+test("create_smart_scope POSTs only the supplied fields and returns the scope ID", async () => {
+  const h = personalTools(() => json({ ...SCOPE, bookCount: 3 }, 201));
+  const { result, data } = await h.call("create_smart_scope", {
+    name: "Unread SF",
+    icon: "  Rocket ",
+    filter: RULE,
+    defaultSort: [{ field: "title", dir: "asc" }],
+    coverAspectRatio: "1/1",
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/smart-scopes");
+  assert.deepEqual(h.requests[0].body, {
+    name: "Unread SF",
+    icon: "Rocket",
+    filter: RULE,
+    defaultSort: [{ field: "title", dir: "asc" }],
+    coverAspectRatio: "1/1",
+  });
+  assert.equal((data as { scopeId: number }).scopeId, 4);
+  assert.equal((data as { httpStatus: number }).httpStatus, 201);
+});
+
+test("create_smart_scope sends isPublic and syncToKobo only when given", async () => {
+  const h = personalTools(() => json(SCOPE, 201));
+  await h.call("create_smart_scope", {
+    name: "S",
+    icon: "custom:my-icon",
+    isPublic: true,
+    syncToKobo: false,
+  });
+  assert.deepEqual(h.requests[0].body, {
+    name: "S",
+    icon: "custom:my-icon",
+    isPublic: true,
+    syncToKobo: false,
+  });
+});
+
+test("create_smart_scope refuses invalid input before sending", async () => {
+  const h = personalTools(() => json(SCOPE, 201));
+  const bad = [
+    // an operator query_books does not accept for the field
+    {
+      name: "S",
+      icon: "Rocket",
+      filter: {
+        type: "group",
+        join: "AND",
+        rules: [{ type: "rule", field: "title", operator: "includesAll", value: ["x"] }],
+      },
+    },
+    {
+      name: "S",
+      icon: "Rocket",
+      filter: { type: "rule", field: "title", operator: "eq" },
+    },
+    {
+      name: "S",
+      icon: "Rocket",
+      defaultSort: [{ field: "collectionOrder", dir: "asc" }],
+    },
+    { name: "S", icon: "Rocket", defaultSort: [{ field: "nope", dir: "asc" }] },
+    { name: "S", icon: "Rocket", coverAspectRatio: "3/4" },
+    { name: "S", icon: "   " },
+    { name: "S", icon: "x".repeat(101) },
+    { name: "S", icon: "custom:Bad_Icon" },
+    { name: "   ", icon: "Rocket" },
+    { name: "x".repeat(256), icon: "Rocket" },
+    { icon: "Rocket" },
+    { name: "S" },
+  ];
+  for (const args of bad)
+    await assert.rejects(h.call("create_smart_scope", args), JSON.stringify(args));
+  assert.equal(h.requests.length, 0);
+});
+
+test("create_smart_scope accepts custom sort fields and custom-field rules", async () => {
+  const h = personalTools(() => json(SCOPE, 201));
+  const { result } = await h.call("create_smart_scope", {
+    name: "S",
+    icon: "Rocket",
+    filter: {
+      type: "group",
+      join: "OR",
+      rules: [{ type: "rule", field: "custom:12", operator: "isTrue" }],
+    },
+    defaultSort: [{ field: "custom:12", dir: "desc" }],
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+});
+
+test("create_smart_scope: 504 is unconfirmed, 400 is a plain refusal", async () => {
+  const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
+  const { result, text } = await h.call("create_smart_scope", {
+    name: "S",
+    icon: "Rocket",
+  });
+  assert.equal(result.isError, true);
+  assert.match(text, /Outcome unconfirmed/);
+  assert.match(text, /list_smart_scopes/);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() => json({ message: "Invalid filter" }, 400));
+  const refused = await r.call("create_smart_scope", { name: "S", icon: "Rocket" });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.text, /Invalid filter/);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+  assert.equal(r.requests.length, 1);
+});
+
+test("update_smart_scope PATCHes only the supplied fields; filter null clears", async () => {
+  const h = personalTools(() => json({ ...SCOPE, filter: null, bookCount: 0 }));
+  const { result, data } = await h.call("update_smart_scope", {
+    scopeId: 4,
+    filter: null,
+    syncToKobo: true,
+    defaultSort: [],
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "PATCH");
+  assert.equal(h.requests[0].path, "/smart-scopes/4");
+  assert.deepEqual(h.requests[0].body, {
+    filter: null,
+    syncToKobo: true,
+    defaultSort: [],
+  });
+  assert.equal((data as { scopeId: number }).scopeId, 4);
+});
+
+test("update_smart_scope never uses the kobo-sync route", async () => {
+  const h = personalTools(() => json(SCOPE));
+  await h.call("update_smart_scope", { scopeId: 4, syncToKobo: false });
+  assert.deepEqual(
+    h.requests.map((r) => `${r.method} ${r.path}`),
+    ["PATCH /smart-scopes/4"],
+  );
+  assert.deepEqual(h.requests[0].body, { syncToKobo: false });
+});
+
+test("update_smart_scope refuses an empty update and an invalid rule before sending", async () => {
+  const h = personalTools(() => json(SCOPE));
+  const empty = await h.call("update_smart_scope", { scopeId: 4 });
+  assert.equal(empty.result.isError, true);
+  assert.match(empty.text, /at least one/);
+  assert.match(empty.text, /No request was sent/);
+  await assert.rejects(
+    h.call("update_smart_scope", {
+      scopeId: 4,
+      filter: {
+        type: "group",
+        join: "XOR",
+        rules: [{ type: "rule", field: "title", operator: "eq", value: "x" }],
+      },
+    }),
+  );
+  await assert.rejects(
+    h.call("update_smart_scope", {
+      scopeId: 4,
+      filter: { type: "group", join: "AND", rules: [] },
+    }),
+  );
+  assert.equal(h.requests.length, 0);
+});
+
+test("update_smart_scope: 502 is unconfirmed, 403 is a plain refusal", async () => {
+  const h = personalTools(() => json({ message: "Bad Gateway" }, 502));
+  const { text } = await h.call("update_smart_scope", { scopeId: 4, name: "N" });
+  assert.match(text, /Outcome unconfirmed/);
+  assert.match(text, /get_smart_scope/);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() => json({ message: "Cannot modify this smartScope" }, 403));
+  const refused = await r.call("update_smart_scope", { scopeId: 4, name: "N" });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.text, /Cannot modify/);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+});
+
+test("delete_smart_scope sends one DELETE without a body", async () => {
+  const h = personalTools(() => new Response(null, { status: 204 }));
+  const { result, data } = await h.call("delete_smart_scope", { scopeId: 4 });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "DELETE");
+  assert.equal(h.requests[0].path, "/smart-scopes/4");
+  assert.equal(h.requests[0].body, undefined);
+  assert.deepEqual(data, { httpStatus: 204, deleted: true, scopeId: 4 });
+});
+
+test("delete_smart_scope: 504 is unconfirmed, 404 is a plain refusal", async () => {
+  const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
+  const { text } = await h.call("delete_smart_scope", { scopeId: 4 });
+  assert.match(text, /Outcome unconfirmed/);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() => json({ message: "SmartScope not found" }, 404));
+  const refused = await r.call("delete_smart_scope", { scopeId: 4 });
+  assert.equal(refused.result.isError, true);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+  await assert.rejects(r.call("delete_smart_scope", { scopeId: -1 }));
+  assert.equal(r.requests.length, 1);
 });
