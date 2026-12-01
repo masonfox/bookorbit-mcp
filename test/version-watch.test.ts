@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,18 +10,54 @@ import { commitStateFile, compareVersions } from "../scripts/check-bookorbit-ver
 
 const STATE = ".bookorbit-version-watch.json";
 
-// Git variables that redirect the repository or index (set, for example, while a git hook
-// runs). Dropping them keeps every git call below inside the temp repo.
-const REDIRECTING_GIT_VARS = [
+// Git variables that redirect the repository, index or config (set, for example, while a
+// git hook runs). Matching is by uppercased name because Windows env keys are
+// case-insensitive, so a `git_dir` would still reach git.
+const REDIRECTING_GIT_VARS = new Set([
   "GIT_DIR",
   "GIT_WORK_TREE",
   "GIT_INDEX_FILE",
   "GIT_OBJECT_DIRECTORY",
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR",
-];
-const GIT_ENV: NodeJS.ProcessEnv = { ...process.env };
-for (const name of REDIRECTING_GIT_VARS) delete GIT_ENV[name];
+  "GIT_NAMESPACE",
+  "GIT_CONFIG",
+  "GIT_CONFIG_GLOBAL",
+  "GIT_CONFIG_SYSTEM",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_PARAMETERS",
+]);
+
+function isRedirectingGitVar(name: string): boolean {
+  const upper = name.toUpperCase();
+  return (
+    REDIRECTING_GIT_VARS.has(upper) ||
+    upper.startsWith("GIT_CONFIG_KEY_") ||
+    upper.startsWith("GIT_CONFIG_VALUE_")
+  );
+}
+
+// Copies `source` without any redirecting git variable, then points global config at a
+// file that does not exist and skips system config, so every git call stays in the temp repo.
+function sanitizedGitEnv(
+  source: NodeJS.ProcessEnv,
+  globalConfig: string,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const name of Object.keys(source)) {
+    if (!isRedirectingGitVar(name)) env[name] = source[name];
+  }
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.GIT_CONFIG_GLOBAL = globalConfig;
+  return env;
+}
+
+const ISOLATION_DIR = mkdtempSync(join(tmpdir(), "version-watch-env-"));
+after(() => rmSync(ISOLATION_DIR, { recursive: true, force: true }));
+const GIT_ENV = sanitizedGitEnv(
+  process.env,
+  join(ISOLATION_DIR, "absent-global.gitconfig"),
+);
 
 function git(dir: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd: dir, encoding: "utf8", env: GIT_ENV }).trim();
@@ -33,17 +69,39 @@ function tempRepo(t: { after: (fn: () => void) => void }): string {
   const hooks = join(dir, ".test-hooks");
   mkdirSync(hooks);
   git(dir, "init", "-q");
-  git(dir, "config", "user.name", "Test");
-  git(dir, "config", "user.email", "test@example.invalid");
-  git(dir, "config", "commit.gpgsign", "false");
+  git(dir, "config", "--local", "user.name", "Test");
+  git(dir, "config", "--local", "user.email", "test@example.invalid");
+  git(dir, "config", "--local", "commit.gpgsign", "false");
   // Isolate from any global hooks; a test adds its own when it needs one.
-  git(dir, "config", "core.hooksPath", hooks);
+  git(dir, "config", "--local", "core.hooksPath", hooks);
   writeFileSync(join(dir, STATE), '{"lastCheckedAt":null}\n');
   writeFileSync(join(dir, "other.txt"), "one\n");
   git(dir, "add", "--", STATE, "other.txt");
   git(dir, "commit", "-q", "-m", "initial");
   return dir;
 }
+
+test("the git env builder drops redirecting variables in any case", () => {
+  const env = sanitizedGitEnv(
+    {
+      Git_Dir: "/elsewhere",
+      git_work_tree: "/elsewhere",
+      GIT_CONFIG_KEY_0: "user.name",
+      git_config_value_0: "Someone",
+      Git_Config_Parameters: "'user.name=Someone'",
+      GIT_CONFIG_GLOBAL: "/elsewhere/.gitconfig",
+      GIT_AUTHOR_NAME: "Kept",
+      PATH: "/bin",
+    },
+    "/isolated/.gitconfig",
+  );
+  assert.deepEqual(env, {
+    GIT_AUTHOR_NAME: "Kept",
+    PATH: "/bin",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/isolated/.gitconfig",
+  });
+});
 
 const commitCount = (dir: string) => Number(git(dir, "rev-list", "--count", "HEAD"));
 
