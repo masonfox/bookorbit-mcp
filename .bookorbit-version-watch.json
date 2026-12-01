@@ -1,0 +1,10 @@
+{
+  "$schema": "https://github.com/masonfox/bookorbit-mcp/blob/main/scripts/check-bookorbit-version.mts",
+  "trackedVersion": "v3.10.0",
+  "trackedAt": "2026-11-27",
+  "trackedNote": "Matches docs/coverage-review-2026-11.md's Outcome section and src/admin-routes.json's generation comment. Update this field (and trackedAt) only when a gap-audit task has produced/updated a coverage-review doc confirming the MCP has been evaluated against the new version.",
+  "lastCheckedAt": null,
+  "lastCheckedVersion": null,
+  "lastGapAuditTaskId": null,
+  "lastGapAuditCreatedAt": null
+}
