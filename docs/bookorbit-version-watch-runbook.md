@@ -31,9 +31,13 @@ produced `docs/coverage-review-2026-11.md`.
 cron/launchd (Mac mini, weekly)
   -> bookorbit-version-cron.sh
        -> ssh win: check-bookorbit-version.mts (in the bookorbit-mcp repo)
-            -> no new release: logs result, exits 0, nothing else happens
-            -> new release found: commits updated .bookorbit-version-watch.json,
-               prints {gapAuditNeeded: true, latestVersion, ...} as JSON
+            -> no new release: under --commit, commits the routine check-in to
+               .bookorbit-version-watch.json (lastCheckedAt/lastCheckedVersion; only
+               that file, and no commit when it is unchanged), prints
+               {gapAuditNeeded: false, ...} as JSON, exits 0
+            -> new release found: commits updated .bookorbit-version-watch.json
+               (only that file), prints {gapAuditNeeded: true, latestVersion, ...}
+               as JSON
        -> wrapper parses that JSON; if gapAuditNeeded:
             -> hermes kanban create (assignee: dev, idempotent per version)
                  -> "Audit bookorbit-mcp vs BookOrbit vX.Y.Z API" runs under dev's own
@@ -74,17 +78,18 @@ Rejected alternatives and why:
 
 ```json
 {
-  "trackedVersion": "v3.10.0",
-  "trackedAt": "2026-11-27",
-  "lastCheckedAt": null,
-  "lastCheckedVersion": null,
+  "trackedVersion": "v3.11.0",
+  "trackedAt": "2026-12-01",
+  "trackedNote": "Matches docs/coverage-review-2026-12.md's Outcome section ...",
+  "lastCheckedAt": "2026-12-01T19:15:30.143Z",
+  "lastCheckedVersion": "v3.11.0",
   "lastGapAuditTaskId": null,
   "lastGapAuditCreatedAt": null
 }
 ```
 
 `trackedVersion` is the version the MCP has actually been _evaluated_ against (matches
-`docs/coverage-review-2026-11.md`'s Outcome section today: v3.10.0). It is NOT the same as
+`docs/coverage-review-2026-12.md`'s Outcome section today: v3.11.0). It is NOT the same as
 the MCP's own `SERVER_VERSION` (`src/version.ts`, currently `0.4.0-fox.2`) — that's the MCP
 package version, unrelated to which BookOrbit release it's been checked against. A gap-audit
 task is responsible for bumping `trackedVersion` once it lands its review, in the same commit
@@ -94,10 +99,16 @@ silently goes stale again.
 **Expected result for the checked-in baseline**: the committed state file already tracks
 `v3.11.0` (the v3.11 audit landed as `docs/coverage-review-2026-12.md`), so while
 `v3.11.0` is BookOrbit's latest release a run reports `gapAuditNeeded: false` and creates
-no audit task; it only updates `lastCheckedAt`/`lastCheckedVersion`. To validate task
-creation end to end, run it from a scratch copy of the repo (for example a throwaway
-`git worktree`) with `trackedVersion` temporarily set lower (e.g. `v3.10.0`), confirm the
-task is created, then discard the copy. Never commit the lowered baseline.
+no audit task; it only updates `lastCheckedAt`/`lastCheckedVersion`.
+
+**Safe detection-only check**: in a scratch copy of the repo (for example a throwaway
+`git worktree`), set `trackedVersion` lower (e.g. `v3.10.0`) and run
+`node --import tsx scripts/check-bookorbit-version.mts` **without** `--commit`. Expect
+`"gapAuditNeeded": true` on stdout, then discard the scratch copy. Never commit the lowered
+baseline. Do not run `bookorbit-version-cron.sh` for this: it hardcodes the main Windows
+clone, always passes `--commit`, and submits a real kanban task. End-to-end task creation is
+only exercised by a real BookOrbit release (or by a disposable, edited copy of the wrapper
+pointed at a scratch path and a test task sink, which this repo does not provide).
 
 ### 2. What performs the API evaluation
 
