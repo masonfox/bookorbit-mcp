@@ -21,7 +21,10 @@ test("personalErrorText shortens only the message and keeps the guidance whole",
   const text = personalErrorText(error, "\nGuidance at the end.");
   assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length} characters`);
   assert.ok(text.startsWith("BookOrbit error (502) on /books/1: upstream trouble"));
-  assert.match(text, /\[message truncated from \d+ characters\]\nGuidance at the end\.$/);
+  assert.match(
+    text,
+    /\[message truncated from \d+ characters; narrow the request or check BookOrbit's logs for the full message\]\nGuidance at the end\.$/,
+  );
 });
 
 test("a personal write with a very long upstream error keeps the unconfirmed note at the end", async () => {
@@ -43,5 +46,5 @@ test("a personal read with a very long upstream error is capped and stays an err
   assert.equal(result.isError, true);
   assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length} characters`);
   assert.match(text, /^BookOrbit error \(400\) on \/browse-counts: upstream trouble/);
-  assert.match(text, /message truncated/);
+  assert.match(text, /message truncated from \d+ characters; narrow the request/);
 });

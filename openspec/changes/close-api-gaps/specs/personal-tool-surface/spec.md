@@ -64,9 +64,14 @@ Personal tools SHALL validate IDs as positive integers and enforce the upstream 
 
 ### Requirement: Bounded output
 
-Personal tool output SHALL stay at or under about 60,000 characters. A longer result MUST be truncated with a note giving the original length and how to narrow the request.
+Personal tool output, including error text, SHALL stay at or under about 60,000 characters. A longer result MUST be truncated with a note giving its length and how to narrow the request. The length is the original length, except for `export_annotations`, which stops reading the export at the cap and reports a lower bound.
 
 #### Scenario: Large export
 
 - **WHEN** `export_annotations` returns more than 60,000 characters
-- **THEN** the output is truncated and says so, with the original length
+- **THEN** the output is truncated and says so, with a lower bound on the export's length ("at least N characters") and the filters to narrow by
+
+#### Scenario: Long error
+
+- **WHEN** a personal tool fails with an error message longer than the cap
+- **THEN** only the message is shortened, with its original length and guidance to narrow the request or check BookOrbit's logs, and any outcome note stays whole

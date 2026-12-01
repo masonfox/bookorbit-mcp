@@ -46,15 +46,16 @@ export { capText };
 /**
  * A tool error's text within `PERSONAL_OUTPUT_CAP`: `errorText(error)` then
  * `guidance` (not-applied, unconfirmed or partial-outcome notes, with their
- * own leading newline). When too long, only the error's message is shortened;
- * the status, path, remediation hint and guidance stay whole.
+ * own leading newline). When too long, only the error's message is shortened,
+ * with a marker giving its original length and how to narrow the request; the
+ * status, path, remediation hint and guidance stay whole.
  */
 export function personalErrorText(error: unknown, guidance = ""): string {
   const text = errorText(error);
   if (text.length + guidance.length <= PERSONAL_OUTPUT_CAP) return text + guidance;
   const message = error instanceof Error ? error.message : "";
   const at = message ? text.indexOf(message) : -1;
-  const marker = ` … [message truncated from ${(at >= 0 ? message : text).length} characters]`;
+  const marker = ` … [message truncated from ${(at >= 0 ? message : text).length} characters; narrow the request or check BookOrbit's logs for the full message]`;
   if (at >= 0) {
     const budget =
       PERSONAL_OUTPUT_CAP -
