@@ -139,6 +139,7 @@ test("list_my_book_requests returns trimmed requests with per-view counts", asyn
   assert.equal(request.seriesIndex, 2);
   assert.equal(request.subscriberCount, 1);
   assert.deepEqual(request.download, {
+    downloadId: 1,
     status: "needs_review",
     progressPercent: 100,
     errorMessage: null,

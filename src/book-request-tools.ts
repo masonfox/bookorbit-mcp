@@ -49,6 +49,7 @@ function shapeRequest(r: BookRequestItem) {
     companionRequestId: r.companionRequestId ?? null,
     download: r.download
       ? {
+          downloadId: r.download.id ?? null,
           status: r.download.status,
           progressPercent: r.download.progressPercent ?? null,
           errorMessage: r.download.errorMessage ?? null,
@@ -81,7 +82,7 @@ export function registerBookRequestTools(
       title: "List my book requests",
       annotations: READ_ONLY_ANNOTATIONS,
       description:
-        "Follow up on requests: the book requests you made or subscribe to (an existing request request_book joined), newest first by default, with 1-based pagination (default 25, max 100). Filter by view, status, mediaKind or q (title/author). Each request has its requestId, status, statusReason and failureCode (open strings, so new values pass through; an import held for review as another edition, edition_mismatch in BookOrbit v3.10, shows as status needs_review), destination, matchedBookId once imported, and the latest download's status. viewCounts counts your requests per view under the same q/status/mediaKind filters. Requires the book_request_access permission.",
+        "Follow up on requests: the book requests you made or subscribe to (an existing request request_book joined), newest first by default, with 1-based pagination (default 25, max 100). Filter by view, status, mediaKind or q (title/author). Each request has its requestId, status, statusReason and failureCode (open strings, so new values pass through; an import held for review as another edition, edition_mismatch in BookOrbit v3.10, shows as status needs_review), destination, matchedBookId once imported, and the latest download's downloadId and status. viewCounts counts your requests per view under the same q/status/mediaKind filters. Requires the book_request_access permission.",
       inputSchema: myBookRequestsInputShape,
     },
     async (opts) =>
@@ -106,7 +107,7 @@ export function registerBookRequestTools(
       title: "Get a book request",
       annotations: READ_ONLY_ANNOTATIONS,
       description:
-        "One book request by requestId (from request_book or list_my_book_requests): status, statusReason, failureCode, destination, matchedBookId and the latest download's status. You can read requests you made or subscribe to.",
+        "One book request by requestId (from request_book or list_my_book_requests): status, statusReason, failureCode, destination, matchedBookId and the latest download's downloadId and status. You can read requests you made or subscribe to.",
       inputSchema: {
         requestId: positiveId.describe(
           "requestId from request_book or list_my_book_requests.",

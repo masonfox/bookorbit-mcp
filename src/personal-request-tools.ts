@@ -236,7 +236,7 @@ export function registerPersonalRequestTools(
         "WRITE: Stop one active (queued or downloading) download of a book request and put the request back to approved so another release can be chosen (POST /book-requests/{id}/downloads/{downloadId}/cancel). " +
         "The request itself, its subscribers and its approval stay; use manage_book_requests to cancel the request. " +
         "Downloaded files are kept (BookOrbit's default; this tool never asks it to delete them). " +
-        "downloadId is the request's current download attempt: download.id on BookOrbit's GET /book-requests/{id} (get_book_request does not show it yet; set_book_request_language's result does, as download.downloadId). " +
+        "downloadId is the request's current download attempt: download.downloadId from get_book_request or list_my_book_requests. " +
         "You must be the requester or able to manage requests. Needs book_request_access. Never retried automatically.",
       inputSchema: cancelBookRequestDownloadInputShape,
     },

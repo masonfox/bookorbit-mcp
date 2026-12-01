@@ -99,7 +99,7 @@ The action is **not atomic**: BookOrbit applies each ID in turn, rolls nothing b
 
 `POST /api/v1/book-requests/{id}/downloads/{downloadId}/cancel` with no body. `RemoveDownloadDto.deleteFiles` is optional and defaults to false; the MCP never sends it, so the downloaded files stay. Only an active attempt (`queued`, `downloading`) can be cancelled (400 otherwise; 404 when the attempt belongs to another request). The request goes back to `approved` with its subscribers and approval intact; the answer is shaped like `set_book_request_language`'s.
 
-`downloadId` is the attempt's `id` in BookOrbit's `download` object. `get_book_request` currently drops it from its `download` summary.
+`downloadId` is the attempt's `id` in BookOrbit's `download` object; `get_book_request` and `list_my_book_requests` show it as `download.downloadId`.
 
 ### `get_book_request_sources()`
 

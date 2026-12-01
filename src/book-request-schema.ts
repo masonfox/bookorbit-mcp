@@ -206,6 +206,7 @@ export const bookRequestItemSchema = z
     subscribers: z.array(z.unknown()).nullish(),
     download: z
       .object({
+        id: nullableId,
         status: z.string(),
         progressPercent: z.number().nullish(),
         errorMessage: nullableText,
