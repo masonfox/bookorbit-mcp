@@ -1,0 +1,99 @@
+import { z } from "zod";
+import { positiveId } from "./tool-inputs.js";
+
+/**
+ * Fork: input shapes for the annotation and bookmark personal tools
+ * (close-api-gaps tasks 4.1-4.4). Bounds and enums are copied from BookOrbit
+ * v3.10.0; each comment names the DTO or constant. Cross-field rules (exactly
+ * one location, at least one update field, restyle needs colour or style) are
+ * checked in the handlers before sending.
+ */
+
+/** `ANNOTATION_STYLES` (server/src/modules/annotation/annotation.constants.ts). */
+export const ANNOTATION_STYLES = [
+  "highlight",
+  "underline",
+  "strikethrough",
+  "squiggly",
+  "invert",
+] as const;
+
+const bookId = positiveId.describe(
+  "Book ID from search_library, search_books, query_books or list_annotations.",
+);
+const annotationId = positiveId.describe(
+  "Annotation ID (the id field) from get_annotations or list_annotations.",
+);
+
+/** `CreateAnnotationDto.color` / `UpdateAnnotationDto.color`: string, max 20. Empty strings are refused here. */
+const color = z
+  .string()
+  .min(1)
+  .max(20)
+  .describe(
+    "Highlight colour as BookOrbit stores it (1-20 chars; BookOrbit's default is 'yellow'). Reuse a color value seen in get_annotations or list_annotations.",
+  );
+const style = z
+  .enum(ANNOTATION_STYLES)
+  .describe("Highlight style; BookOrbit's default is 'highlight'.");
+
+/** `CreateAnnotationRectDto`: x, y numbers; width, height positive. */
+const rect = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+});
+
+// ---- 4.1 create / update ----
+
+/** `CreateAnnotationDto` (dto/create-annotation.dto.ts). */
+export const createAnnotationInputShape = {
+  bookId,
+  text: z
+    .string()
+    .describe(
+      "The highlighted text. Required and non-empty with cfi; may be empty only for a PDF highlight.",
+    ),
+  cfi: z
+    .string()
+    .min(1)
+    .max(2000)
+    .optional()
+    .describe(
+      "EPUB CFI of the highlighted range (max 2000 chars), taken from an existing annotation or bookmark (get_annotations, get_bookmarks). MCP section indices and get_chapter offsets are not CFIs. Give exactly one of cfi or pdf.",
+    ),
+  pdf: z
+    .object({
+      page: z.number().int().min(0).describe("Zero-based PDF page."),
+      rect: rect.describe("Bounding rectangle of the highlight."),
+      rects: z.array(rect).min(1).describe("One rectangle per highlighted line."),
+    })
+    .optional()
+    .describe(
+      "PDF location (CreateAnnotationPdfDto), as get_annotations returns it for PDF highlights. Requires bookFileId of a PDF file. Give exactly one of cfi or pdf.",
+    ),
+  bookFileId: positiveId
+    .optional()
+    .describe(
+      "The book file the location belongs to (an annotation's jumpFileId, or a file ID from get_book). Required with pdf.",
+    ),
+  color: color.optional(),
+  style: style.optional(),
+  note: z.string().optional().describe("Note attached to the highlight."),
+  chapterTitle: z
+    .string()
+    .max(500)
+    .optional()
+    .describe("Chapter title stored with the highlight (max 500 chars)."),
+};
+
+/** `UpdateAnnotationDto` (dto/update-annotation.dto.ts). */
+export const updateAnnotationInputShape = {
+  bookId,
+  annotationId,
+  note: z.string().nullable().optional().describe("New note text; null clears the note."),
+  color: color.optional(),
+  style: style.optional(),
+  starred: z.boolean().optional().describe("Star (true) or unstar (false)."),
+};
