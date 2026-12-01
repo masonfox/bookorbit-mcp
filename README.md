@@ -2,7 +2,7 @@
 
 An [MCP](https://modelcontextprotocol.io) server for finding books, reading EPUB text, and inspecting your library and reading history in a self-hosted [BookOrbit](https://github.com/bookorbit/bookorbit) instance.
 
-> **This repository (`masonfox/bookorbit-mcp`, version `0.4.0-fox.1`) is a downstream variant of [joshstrange/bookorbit-mcp](https://github.com/joshstrange/bookorbit-mcp).** It adds opt-in admin tools and inbound authentication for HTTP mode; with their env vars unset it behaves exactly like upstream v0.4.0, which the sections below describe. See [Fork additions](#fork-additions-admin-tools-and-inbound-auth).
+> **This repository (`masonfox/bookorbit-mcp`, version `0.4.0-fox.1`) is a downstream variant of [joshstrange/bookorbit-mcp](https://github.com/joshstrange/bookorbit-mcp).** It adds 31 always-on [personal tools](#personal-tools) (writes to your own annotations, bookmarks, reading history, book requests and smart scopes, plus a few account reads), opt-in admin tools and inbound authentication for HTTP mode, and fixes the per-kind parameters of the two statistics chart tools. Otherwise, with the admin and auth env vars unset it behaves like upstream v0.4.0, which the sections below describe, and advertises 91 tools rather than 60. See [Fork additions](#fork-additions-admin-tools-and-inbound-auth).
 
 MCP **v0.4.0** targets **BookOrbit v3.10.0**. It exposes **60 tools**: 52 read-only tools and 8 write tools, the beta `request_book` and the [writes](#writes) to your own reading state and collections. Read-only describes the operation: `query_books`, `get_genre_books`, `get_library_facets` and request-availability checks use safe POST queries. MCP tool annotations mark `search_requestable_books`, `search_author_metadata` and `request_book` as open-world, because BookOrbit queries external metadata providers for them; `request_book` is also non-destructive and non-idempotent. Every write's description starts with `WRITE:`.
 
@@ -227,12 +227,66 @@ docker run --rm -p 8000:8000 -e BOOKORBIT_URL=... -e BOOKORBIT_USERNAME=... -e B
 
 ## Fork additions: admin tools and inbound auth
 
-This downstream variant lives in its own repository, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork). Upstream changes are merged from the `upstream` remote (`joshstrange/bookorbit-mcp`); most fork code is in new `src/admin-*.ts` files, and the few edits to upstream files sit in marked blocks, so merges stay small. Both additions are **opt-in**: with the two variables below unset, the tool list, server instructions and HTTP routes are identical to upstream's, apart from a stderr warning that `/mcp` is unauthenticated.
+This downstream variant lives in its own repository, `masonfox/bookorbit-mcp` (a plain repository, not a GitHub fork). Upstream changes are merged from the `upstream` remote (`joshstrange/bookorbit-mcp`); most fork code is in new `src/admin-*.ts` and `src/personal-*.ts` files, and the few edits to upstream files sit in marked blocks, so merges stay small. The [personal tools](#personal-tools) are always registered. Admin tools and inbound auth are **opt-in**: with the two variables below unset, the server instructions and HTTP routes are identical to upstream's (apart from a stderr warning that `/mcp` is unauthenticated), and the tool list is upstream's 60 tools plus the 31 personal tools.
 
 | Variable                | Mode       | Notes                                                                                                                                                                                                                                               |
 | ----------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MCP_AUTH_TOKEN`        | HTTP only  | Shared secret for inbound auth: at least 32 characters of `A-Z a-z 0-9 _ -` (surrounding whitespace trimmed; empty means unset). Any other value stops startup with an error that never echoes the value. Generate one with `openssl rand -hex 32`. |
 | `BOOKORBIT_ADMIN_TOOLS` | stdio/HTTP | `true`, `1`, `yes` or `on` (case-insensitive) registers the admin tools below and appends a short admin note to the server instructions. Unset, empty, `false`, `0`, `no` or `off` keeps them off (the default); any other value stops startup.     |
+
+### Personal tools
+
+These 31 tools are registered in every configuration (no env var). They act only on the configured user's own data, in the same class as upstream's `set_read_status`, `set_rating` and collection writes. 22 are writes: each description starts with `WRITE:`, deletes and purges are marked destructive, and each write is sent **once and never retried** (a 5xx, timeout or dropped connection is reported as an unconfirmed outcome with what to check; a 4xx as a refusal). Inputs are checked against BookOrbit v3.10.0's DTOs before sending, and output is capped at about 60,000 characters. Writes need a password login or a write API key; BookOrbit's own permissions apply (`book_request_access`, `notification_access`, …). See [docs/api-gap-resolution.md](docs/api-gap-resolution.md) for how they map to the API gap audit.
+
+**Book requests** ([reference](docs/api/book-requests.md#self-service-writes-fork))
+
+| Tool                                                  | What it does                                                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `manage_book_requests(action, requestIds)`            | WRITE: cancel, dismiss (hide), restore or leave 1–100 of your requests via BookOrbit's bulk routes; reports per-ID updated/removed/failed. |
+| `set_book_request_language(requestId, language)`      | WRITE: set a request's language code, or `null` for any language.                                                                          |
+| `cancel_book_request_download(requestId, downloadId)` | WRITE: stop an active download attempt (files are kept); the request goes back to approved. `downloadId` comes from `get_book_request`.    |
+| `get_book_request_sources()`                          | Whether request sources (indexers, automation) are configured.                                                                             |
+
+**Annotations and bookmarks** ([reference](docs/api/annotations.md))
+
+| Tool                                                             | What it does                                                                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `create_annotation(bookId, text, cfi?…)`, `update_annotation(…)` | WRITE: add a highlight/note, or change its note, colour, style or star. Locations come from `get_annotations`. |
+| `delete_annotation(bookId, annotationId)`                        | WRITE: move one annotation to the trash.                                                                       |
+| `purge_annotation(annotationId)`                                 | WRITE: permanently delete a trashed annotation. Cannot be undone.                                              |
+| `bulk_update_annotations(action, annotationIds, color?, style?)` | WRITE: trash, restore, restyle, star or unstar 1–500 annotations.                                              |
+| `create_bookmark`, `update_bookmark`, `delete_bookmark`          | WRITE: bookmark writes on a book.                                                                              |
+| `export_annotations(format, …filters)`                           | Export annotations as Markdown, CSV or JSON (BookOrbit caps exports at 5,000 rows).                            |
+
+**Reading records** ([attempts](docs/api/reading-attempts.md), [history](docs/api/reading-history.md), [books](docs/api/books.md))
+
+| Tool                                                                         | What it does                                                                                    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `create_reading_attempt`, `update_reading_attempt`, `delete_reading_attempt` | WRITE: add, correct or remove a read (outcome completed/skimmed/abandoned, `YYYY-MM-DD` dates). |
+| `start_reread(bookId, resetProgress?)`                                       | WRITE: start a reread; by default this clears saved progress (destructive).                     |
+| `set_read_rating(attemptId, rating)`                                         | WRITE: rate one read (1–5 or `null`), distinct from `set_rating` on the book.                   |
+| `set_personal_note(bookId, note)`                                            | WRITE: set or clear (`null`) the personal note `get_book` returns.                              |
+
+**Smart scopes and collections** ([smart scopes](docs/api/smart-scopes.md), [collections](docs/api/collections.md))
+
+| Tool                                                             | What it does                                                                               |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `get_smart_scope(scopeId)`                                       | A smart scope's rule (`filter`), default sort, icon and visibility.                        |
+| `create_smart_scope`, `update_smart_scope`, `delete_smart_scope` | WRITE: manage your smart scopes; `filter` and `defaultSort` use the `query_books` grammar. |
+| `reorder_smart_scopes(order)`, `reorder_collections(order)`      | WRITE: set `displayOrder` for some or all of your smart scopes or collections.             |
+| `get_collection_membership(bookIds)`                             | Which of your collections contain any of 1–50 books, with a per-collection count.          |
+
+**Account reads** ([reference](docs/api/account.md))
+
+| Tool                                   | What it does                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `list_notifications(page?, pageSize?)` | Your notifications (one-based pages) and unread count.                                                   |
+| `get_achievements(kind)`               | The achievement catalogue with your progress, or next-achievement hints.                                 |
+| `get_browse_counts()`                  | The counts behind BookOrbit's browse tabs.                                                               |
+| `list_metadata_providers(kind)`        | Valid `providers` values for `search_requestable_books` (`book`) or `search_author_metadata` (`author`). |
+| `get_audiobook_state(bookId, kind)`    | Audiobook bookmarks, playback state or track manifest (no audio content).                                |
+
+The fork also fixes `get_library_statistic` and `get_reading_statistic`: each chart kind accepts only its own optional parameters (BookOrbit rejects the others with 400), so a parameter the kind doesn't take is refused before sending. See [library statistics](docs/api/statistics.md) and [user statistics](docs/api/user-statistics.md).
 
 ### Inbound auth
 
@@ -296,11 +350,11 @@ BookOrbit v3.10.0 requires **`library_delete_books`** for `GET /maintenance/miss
 
 **API escape hatch**
 
-| Tool                                                 | What it does                                                                                                                                                           |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_api_routes(search?, method?, prefix?, limit?)` | Search the committed BookOrbit v3.10.0 route catalog (`src/admin-routes.json`): method, path, handler, permissions, `readKeySafe`, `apiKeyForbidden`. No network call. |
-| `api_get(path, query?, method?)`                     | One `GET`, or a body-less `POST` only to a route the catalog marks `readKeySafe`; other POSTs are refused and pointed at `api_write`.                                  |
-| `api_write(method, path, query?, body?)`             | WRITE: one `POST`, `PUT`, `PATCH` or `DELETE` with an optional JSON body. Destructive and not idempotent.                                                              |
+| Tool                                                 | What it does                                                                                                                                                                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_api_routes(search?, method?, prefix?, limit?)` | Search the committed BookOrbit v3.10.0 route catalog (`src/admin-routes.json`): method, path, handler, permissions, `readKeySafe`, `apiKeyForbidden`. No network call.                                                                   |
+| `api_get(path, query?, method?, body?)`              | One `GET`, or a `POST` (with an optional JSON `body`) only to a route the catalog marks `readKeySafe`; other POSTs, and a body with `GET`, are refused. Event streams (`text/event-stream`) are closed at once and reported as an error. |
+| `api_write(method, path, query?, body?)`             | WRITE: one `POST`, `PUT`, `PATCH` or `DELETE` with an optional JSON body. Destructive and not idempotent.                                                                                                                                |
 
 Both request tools refuse, without sending, paths with `..`, a URL scheme, `//`, `\`, `?` or `#`; `/auth` routes other than `GET /auth/me`; and catalog routes BookOrbit closes to API keys (interactive-only routes such as `/jobs`, and App Attest routes). A path not in the catalog is still sent, with a warning. Permissions are whatever the route requires (`list_api_routes` shows them). The catalog is regenerated with `scripts/generate-route-catalog.mts` against a BookOrbit checkout.
 

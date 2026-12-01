@@ -41,11 +41,11 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 - [x] 6.1 `get_smart_scope` (`GET /smart-scopes/:id`). Verify: test for the GET.
 - [x] 6.2 `create_smart_scope`, `update_smart_scope` (incl. `syncToKobo`, unless the PATCH DTO lacks it, then via `PUT /smart-scopes/:id/kobo-sync`), `delete_smart_scope`; filter/sort reuse `query-schema.ts`. Verify: tests for bodies, invalid rule refused, empty update refused, delete path.
 - [x] 6.3 `reorder_smart_scopes` and `reorder_collections` (`{ id, displayOrder }`, unique IDs). Verify: tests for bodies and duplicate refusal.
-- [x] 6.4 `get_collection_membership` (`POST /collections/membership`, 1-50 book IDs, read-only annotations, read-key note); document 6.1-6.4 in `docs/api/collections.md` and a new `docs/api/smart-scopes.md`. Verify: test for body and annotations.
+- [x] 6.4 `get_collection_membership` (implemented as the read-safe `GET /collections?bookIds=` after source review; 1-50 book IDs, read-only annotations); document 6.1-6.4 in `docs/api/collections.md` and a new `docs/api/smart-scopes.md`. Verify: test for body and annotations.
 
 ## 7. Integration (serial, after groups 2-6 merge)
 
-- [ ] 7.1 Pin `PERSONAL_TOOL_COUNT`/`PERSONAL_WRITE_TOOL_COUNT` in `test/admin-gating.test.ts`; update `README.md` tool list, `CLAUDE.md` fork section (counts, approved writes, new files), `CHANGELOG.md`, `docs/api/README.md`. Verify: gating tests pass and counts in docs match.
+- [x] 7.1 Pin `PERSONAL_TOOL_COUNT`/`PERSONAL_WRITE_TOOL_COUNT` in `test/admin-gating.test.ts`; update `README.md` tool list, `CLAUDE.md` fork section (counts, approved writes, new files), `CHANGELOG.md`, `docs/api/README.md`. Verify: gating tests pass and counts in docs match.
 - [ ] 7.2 Write `docs/api-gap-resolution.md` mapping every `API_GAP_REPORT.md` gap to resolved (tool) or deferred (reason). Verify: every §3, §4 (P1-P4, interactive-only, P3 rows) and §5 item appears.
 - [ ] 7.3 Full check run (format, lint, typecheck, test, build) on the merged branch and a protocol-level `tools/list` check in both admin modes. Verify: all pass; `git status` clean.
 

@@ -20,7 +20,7 @@
 - P2.2 Annotations and bookmarks: `create_annotation`, `update_annotation`, `delete_annotation` (to trash), `purge_annotation` (permanent), `bulk_update_annotations` (trash / restore / restyle / star / unstar), `create_bookmark`, `update_bookmark`, `delete_bookmark`; read `export_annotations` (`GET /annotations/export`, md/csv/json, capped).
 - P2.3 `set_personal_note` (`PATCH /books/:id/personal-note`).
 - P2.4 `create_reading_attempt`, `update_reading_attempt`, `delete_reading_attempt`, `start_reread`, `set_read_rating` (per-read rating). `PATCH /books/:id/status` stays covered by `set_read_status`.
-- P2.5 `get_smart_scope` (read: rule and default sort), `create_smart_scope`, `update_smart_scope`, `delete_smart_scope`, `reorder_smart_scopes`, `reorder_collections`, and read `get_collection_membership` (`POST /collections/membership`).
+- P2.5 `get_smart_scope` (read: rule and default sort), `create_smart_scope`, `update_smart_scope`, `delete_smart_scope`, `reorder_smart_scopes`, `reorder_collections`, and read `get_collection_membership` (`GET /collections?bookIds=`, the read-safe equivalent of `POST /collections/membership`).
 
 **New default-mode reads (report §4 P3)**: `list_notifications` (with unread count), `get_achievements` (catalogue or hints), `get_browse_counts`, `list_metadata_providers` (book or author providers, the valid `providers` values for `search_requestable_books` / `search_author_metadata`), `get_audiobook_state` (bookmarks, playback state or manifest).
 

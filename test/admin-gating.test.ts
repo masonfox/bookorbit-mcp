@@ -24,6 +24,10 @@ const UPSTREAM_TOOL_COUNT = 60;
 const ADMIN_TOOL_COUNT = 29;
 const ADMIN_WRITE_TOOL_COUNT = 17;
 
+/** Personal tools registered in every configuration; CLAUDE.md quotes these counts. */
+const PERSONAL_TOOL_COUNT = 31;
+const PERSONAL_WRITE_TOOL_COUNT = 22;
+
 /** The names upstream's `registerTools` registers, without the fork's admin tools. */
 function upstreamToolNames(): string[] {
   const names: string[] = [];
@@ -126,4 +130,26 @@ test("admin tool counts by kind (reported for CLAUDE.md)", () => {
   );
   assert.equal(names.length, ADMIN_TOOL_COUNT);
   assert.equal(writes.length, ADMIN_WRITE_TOOL_COUNT);
+});
+
+test("personal tool counts by kind (reported for CLAUDE.md)", () => {
+  const { names, configs } = personalTools(() => json({}));
+  const writes = names.filter((name) =>
+    configs.get(name)!.description?.startsWith("WRITE:"),
+  );
+  assert.equal(names.length, PERSONAL_TOOL_COUNT);
+  assert.equal(writes.length, PERSONAL_WRITE_TOOL_COUNT);
+  assert.equal(defaultToolNames().length, UPSTREAM_TOOL_COUNT + PERSONAL_TOOL_COUNT);
+});
+
+test("personal tools: WRITE label matches readOnlyHint, and no name collides", () => {
+  const { names, configs } = personalTools(() => json({}));
+  for (const name of names) {
+    const { description, annotations } = configs.get(name)!;
+    const write = description?.startsWith("WRITE:") ?? false;
+    assert.equal(annotations?.readOnlyHint, !write, name);
+    assert.equal(annotations?.openWorldHint, false, name);
+  }
+  const all = [...defaultToolNames(), ...adminTools(() => json({})).names];
+  assert.equal(new Set(all).size, all.length);
 });
