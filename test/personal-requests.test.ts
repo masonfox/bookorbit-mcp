@@ -101,6 +101,25 @@ test("manage_book_requests passes an unexpected answer through with a note", asy
   assert.match(d.note, /did not list updated and failed/);
 });
 
+test("manage_book_requests passes a malformed envelope through with the same note", async () => {
+  for (const body of [
+    { updated: [null], failed: [] },
+    { updated: [], failed: [7] },
+    { updated: [], failed: [], removed: [{ id: 5 }] },
+  ]) {
+    const h = personalTools(() => json(body));
+    const { result, data } = await h.call("manage_book_requests", {
+      action: "leave",
+      requestIds: [5],
+    });
+    assert.ok(!result.isError);
+    assert.equal(h.requests.length, 1);
+    const d = data as { result: unknown; note: string };
+    assert.deepEqual(d.result, body);
+    assert.match(d.note, /did not list updated and failed/);
+  }
+});
+
 test(`manage_book_requests refuses ${BOOK_REQUEST_BULK_LIMIT + 1} IDs, none, zero and unknown actions before sending`, async () => {
   assert.equal(BOOK_REQUEST_BULK_LIMIT, 100);
   const h = personalTools(() => json({ updated: [], failed: [] }));

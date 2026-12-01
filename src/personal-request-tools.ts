@@ -107,6 +107,14 @@ function shapeBulkResult(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as { updated?: unknown; failed?: unknown; removed?: unknown };
   if (!Array.isArray(b.updated) || !Array.isArray(b.failed)) return null;
+  const isObject = (m: unknown) => typeof m === "object" && m !== null;
+  if (!b.updated.every(isObject) || !b.failed.every(isObject)) return null;
+  // `removed` holds bare request IDs (numbers), not items.
+  if (
+    b.removed !== undefined &&
+    !(Array.isArray(b.removed) && b.removed.every((m) => typeof m === "number"))
+  )
+    return null;
   const updated = (b.updated as BulkItem[]).map((r) => ({
     requestId: r.id ?? null,
     title: r.title ?? null,
@@ -121,7 +129,7 @@ function shapeBulkResult(body: unknown): Record<string, unknown> | null {
   }));
   return {
     updatedIds: updated.map((u) => u.requestId),
-    ...(Array.isArray(b.removed) ? { removedIds: b.removed } : {}),
+    ...(b.removed !== undefined ? { removedIds: b.removed } : {}),
     failedIds: failed.map((f) => f.requestId),
     updated,
     failed,
