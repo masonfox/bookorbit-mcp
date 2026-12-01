@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PERSONAL_DESTRUCTIVE_ANNOTATIONS } from "../src/personal-tools.js";
-import { BOOK_REQUEST_BULK_LIMIT } from "../src/personal-request-tools.js";
+import {
+  PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OVERWRITE_ANNOTATIONS,
+} from "../src/personal-tools.js";
+import {
+  BOOK_REQUEST_BULK_LIMIT,
+  REQUEST_LANGUAGE_CODES,
+} from "../src/personal-request-tools.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the book-request self-service tools (close-api-gaps tasks 3.1-3.3). */
@@ -135,4 +141,139 @@ test("manage_book_requests on 403 is a refusal without the unconfirmed note", as
   assert.equal(result.isError, true);
   assert.equal(h.requests.length, 1);
   assert.doesNotMatch(text, /Outcome unconfirmed/);
+});
+
+// ---- 3.2 set_book_request_language, cancel_book_request_download ----
+
+test("REQUEST_LANGUAGE_CODES is pinned to BookOrbit v3.10.0 (64 two-letter codes)", () => {
+  assert.equal(REQUEST_LANGUAGE_CODES.length, 64);
+  assert.equal(new Set(REQUEST_LANGUAGE_CODES).size, 64);
+  assert.deepEqual([...REQUEST_LANGUAGE_CODES], [...REQUEST_LANGUAGE_CODES].sort());
+  for (const code of ["en", "de", "es", "zh", "nb", "nn"])
+    assert.ok((REQUEST_LANGUAGE_CODES as readonly string[]).includes(code), code);
+});
+
+test("set_book_request_language and cancel_book_request_download are labelled writes", () => {
+  const h = personalTools(() => json({}));
+  const lang = h.configs.get("set_book_request_language")!;
+  assert.match(lang.description!, /^WRITE: /);
+  assert.match(lang.description!, /POST \/book-requests\/\{id\}\/language/);
+  assert.deepEqual(lang.annotations, PERSONAL_OVERWRITE_ANNOTATIONS);
+  const dl = h.configs.get("cancel_book_request_download")!;
+  assert.match(dl.description!, /^WRITE: /);
+  assert.match(dl.description!, /downloads\/\{downloadId\}\/cancel/);
+  assert.match(dl.description!, /files are kept/);
+  assert.deepEqual(dl.annotations, PERSONAL_DESTRUCTIVE_ANNOTATIONS);
+});
+
+test("set_book_request_language POSTs { language } and shapes the request", async () => {
+  const h = personalTools(() =>
+    json({
+      id: 3,
+      title: "Synthetic",
+      status: "approved",
+      statusReason: null,
+      language: "de",
+      download: { id: 11, status: "queued", progressPercent: 0 },
+    }),
+  );
+  const { result, data } = await h.call("set_book_request_language", {
+    requestId: 3,
+    language: "de",
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/book-requests/3/language");
+  assert.deepEqual(h.requests[0].body, { language: "de" });
+  assert.deepEqual((data as { request: unknown }).request, {
+    requestId: 3,
+    title: "Synthetic",
+    status: "approved",
+    statusReason: null,
+    language: "de",
+    download: { downloadId: 11, status: "queued", progressPercent: 0 },
+  });
+});
+
+test("set_book_request_language sends null to clear the language", async () => {
+  const h = personalTools(() => json({ id: 3, language: null, download: null }));
+  await h.call("set_book_request_language", { requestId: 3, language: null });
+  assert.deepEqual(h.requests[0].body, { language: null });
+});
+
+test("set_book_request_language refuses unknown codes before sending", async () => {
+  const h = personalTools(() => json({}));
+  for (const language of ["xx", "eng", "EN", "en-GB", ""])
+    await assert.rejects(h.call("set_book_request_language", { requestId: 3, language }));
+  await assert.rejects(h.call("set_book_request_language", { requestId: 3 }));
+  assert.equal(h.requests.length, 0);
+});
+
+test("set_book_request_language on 400 is a refusal; on 504 unconfirmed", async () => {
+  const refused = personalTools(() =>
+    json(
+      {
+        message: "A request that has already been filed can no longer change language",
+      },
+      400,
+    ),
+  );
+  const r1 = await refused.call("set_book_request_language", {
+    requestId: 3,
+    language: "en",
+  });
+  assert.equal(r1.result.isError, true);
+  assert.match(r1.text, /already been filed/);
+  assert.doesNotMatch(r1.text, /Outcome unconfirmed/);
+  const lost = personalTools(() => json({}, 504));
+  const r2 = await lost.call("set_book_request_language", {
+    requestId: 3,
+    language: "en",
+  });
+  assert.equal(r2.result.isError, true);
+  assert.equal(lost.requests.length, 1);
+  assert.match(r2.text, /Outcome unconfirmed/);
+  assert.match(r2.text, /get_book_request/);
+});
+
+test("cancel_book_request_download POSTs once with no body (never deleteFiles)", async () => {
+  const h = personalTools(() => json({ id: 3, status: "approved", download: null }));
+  const { result, data } = await h.call("cancel_book_request_download", {
+    requestId: 3,
+    downloadId: 7,
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/book-requests/3/downloads/7/cancel");
+  assert.equal(h.requests[0].body, undefined);
+  const d = data as { downloadId: number; request: { status: string } };
+  assert.equal(d.downloadId, 7);
+  assert.equal(d.request.status, "approved");
+});
+
+test("cancel_book_request_download refuses bad IDs before sending and reports 404 and 504", async () => {
+  const h = personalTools(() => json({}));
+  await assert.rejects(
+    h.call("cancel_book_request_download", { requestId: 3, downloadId: 0 }),
+  );
+  await assert.rejects(h.call("cancel_book_request_download", { requestId: 3 }));
+  assert.equal(h.requests.length, 0);
+  const missing = personalTools(() =>
+    json({ message: "That download attempt does not belong to this request" }, 404),
+  );
+  const r1 = await missing.call("cancel_book_request_download", {
+    requestId: 3,
+    downloadId: 7,
+  });
+  assert.equal(r1.result.isError, true);
+  assert.doesNotMatch(r1.text, /Outcome unconfirmed/);
+  const lost = personalTools(() => json({}, 504));
+  const r2 = await lost.call("cancel_book_request_download", {
+    requestId: 3,
+    downloadId: 7,
+  });
+  assert.equal(lost.requests.length, 1);
+  assert.match(r2.text, /Outcome unconfirmed/);
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { BookOrbitClient } from "./bookorbit-client.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OVERWRITE_ANNOTATIONS,
   okPersonal,
   personalWriteGuard,
 } from "./personal-tools.js";
@@ -52,6 +53,43 @@ export const manageBookRequestsInputShape = {
     ),
 };
 
+/**
+ * `REQUEST_LANGUAGE_CODES` in BookOrbit v3.10.0 `packages/types/src/language.ts`:
+ * the two-letter values of `ISO_639_2_TO_1` plus `SELF_TRUNCATING_CODES`,
+ * de-duplicated and sorted (64 codes). `UpdateBookRequestLanguageDto` checks
+ * `@IsIn` against it, and null clears the language.
+ */
+export const REQUEST_LANGUAGE_CODES = [
+  "af", "ar", "bg", "bn", "bo", "bs", "ca", "cs", "cy", "da", "de", "el", "en",
+  "eo", "es", "et", "eu", "fa", "fi", "fr", "ga", "gl", "he", "hi", "hr", "hu",
+  "hy", "id", "is", "it", "ja", "ka", "ko", "la", "lb", "lt", "lv", "mi", "mk",
+  "ms", "mt", "my", "nb", "nl", "nn", "no", "pl", "pt", "ro", "ru", "sk", "sl",
+  "sq", "sr", "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh",
+] as const; // prettier-ignore
+
+/** `UpdateBookRequestLanguageDto` (only `language`) plus the route's `:id`. */
+export const setBookRequestLanguageInputShape = {
+  requestId,
+  language: z
+    .enum(REQUEST_LANGUAGE_CODES)
+    .nullable()
+    .describe(
+      "Two-letter language code releases must match (e.g. en, de, es), or null to accept any language.",
+    ),
+};
+
+/** The route's `:id` and `:downloadId`; `RemoveDownloadDto.deleteFiles` is never sent. */
+export const cancelBookRequestDownloadInputShape = {
+  requestId,
+  downloadId: z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      "The active download attempt's ID: `download.id` on BookOrbit's GET /book-requests/{id} answer.",
+    ),
+};
+
 // ---- output shaping ----
 
 type BulkFailure = {
@@ -85,6 +123,33 @@ function shapeBulkResult(body: unknown): Record<string, unknown> | null {
     failedIds: failed.map((f) => f.requestId),
     updated,
     failed,
+  };
+}
+
+/** One `BookRequestItem` answer, reduced to the fields these writes change. */
+function shapeRequestItem(body: unknown): Record<string, unknown> | null {
+  if (typeof body !== "object" || body === null || !("id" in body)) return null;
+  const r = body as {
+    id: unknown;
+    title?: unknown;
+    status?: unknown;
+    statusReason?: unknown;
+    language?: unknown;
+    download?: { id?: unknown; status?: unknown; progressPercent?: unknown } | null;
+  };
+  return {
+    requestId: r.id,
+    title: r.title ?? null,
+    status: r.status ?? null,
+    statusReason: r.statusReason ?? null,
+    language: r.language ?? null,
+    download: r.download
+      ? {
+          downloadId: r.download.id ?? null,
+          status: r.download.status ?? null,
+          progressPercent: r.download.progressPercent ?? null,
+        }
+      : null,
   };
 }
 
@@ -129,5 +194,64 @@ export function registerPersonalRequestTools(
         });
       }, REQUESTS_CHECK);
     },
+  );
+
+  server.registerTool(
+    "set_book_request_language",
+    {
+      title: "Set book request language",
+      annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Change the language one of your book requests asks for (POST /book-requests/{id}/language with { language }). " +
+        "The language is a hard filter on releases: a request asking for the wrong one matches nothing in the right one. null accepts any language. " +
+        "Only BookOrbit's request language codes are accepted; a request that is already available (filed) cannot change language, and you must be its requester or able to manage requests. " +
+        "Needs book_request_access. Never retried automatically.",
+      inputSchema: setBookRequestLanguageInputShape,
+    },
+    async ({ requestId, language }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/book-requests/${requestId}/language`,
+          "POST",
+          { language },
+          "the request language change",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          requestId,
+          language,
+          request: shapeRequestItem(result.body) ?? result.body,
+        });
+      }, `read the request with get_book_request (requestId ${requestId})`),
+  );
+
+  server.registerTool(
+    "cancel_book_request_download",
+    {
+      title: "Cancel a book request download",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Stop one active (queued or downloading) download of a book request and put the request back to approved so another release can be chosen (POST /book-requests/{id}/downloads/{downloadId}/cancel). " +
+        "The request itself, its subscribers and its approval stay; use manage_book_requests to cancel the request. " +
+        "Downloaded files are kept (BookOrbit's default; this tool never asks it to delete them). " +
+        "downloadId is the request's current download attempt: download.id on BookOrbit's GET /book-requests/{id} (get_book_request does not show it yet; set_book_request_language's result does, as download.downloadId). " +
+        "You must be the requester or able to manage requests. Needs book_request_access. Never retried automatically.",
+      inputSchema: cancelBookRequestDownloadInputShape,
+    },
+    async ({ requestId, downloadId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/book-requests/${requestId}/downloads/${downloadId}/cancel`,
+          "POST",
+          undefined,
+          "the download cancellation",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          requestId,
+          downloadId,
+          request: shapeRequestItem(result.body) ?? result.body,
+        });
+      }, `read the request with get_book_request (requestId ${requestId}) to see its status and download`),
   );
 }
