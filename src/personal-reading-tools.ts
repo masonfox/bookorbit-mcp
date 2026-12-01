@@ -11,6 +11,8 @@ import {
 import {
   createReadingAttemptInputShape,
   deleteReadingAttemptInputShape,
+  setReadRatingInputShape,
+  startRereadInputShape,
   updateReadingAttemptInputShape,
 } from "./personal-reading-schema.js";
 
@@ -150,5 +152,66 @@ export function registerPersonalReadingTools(
         },
         `${attemptsCheck(bookId)} to see whether the attempt is gone`,
       ),
+  );
+
+  // Audited against reading-attempt.controller.ts `startReread`,
+  // BookService.clearBookProgressForReread/setReadStatus and
+  // ReadingAttemptService.applyManualStatus (status 'rereading').
+  server.registerTool(
+    "start_reread",
+    {
+      title: "Start reread",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Start rereading a book (POST /books/{bookId}/reading-attempts/start-reread). " +
+        "Unless resetProgress is false, BookOrbit first clears the user's saved position on every file of the book (ebook and audiobook progress, KOReader device positions and Kobo reading state); that position is not recoverable. " +
+        "It then sets the read status to rereading: if the book has no completed read yet, BookOrbit records an undated completed read first; if no attempt is open, it opens one starting today (an open attempt is kept). " +
+        "Returns the book's new status. Needs only access to the book. Never retried automatically.",
+      inputSchema: startRereadInputShape,
+    },
+    async ({ bookId, resetProgress }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/books/${bookId}/reading-attempts/start-reread`,
+          "POST",
+          resetProgress !== undefined ? { resetProgress } : {},
+          "the reread",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          bookId,
+          status: result.body,
+        });
+      }, `read the book's status with get_book and its attempts with get_reading_attempts (bookId ${bookId})`),
+  );
+
+  // Audited against reading-history.controller.ts `setRating` and
+  // ReadingHistoryService.setRating.
+  server.registerTool(
+    "set_read_rating",
+    {
+      title: "Set read rating",
+      annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Rate one finished read in the user's reading history (PATCH /reading-history/{attemptId}/rating): whole stars 1-5, or null to clear. " +
+        "Unlike set_rating, which rates whole books, this rates a single read, so each reread can carry its own rating. attemptId comes from get_reading_history (attemptId) or get_reading_attempts (id); an open, unfinished attempt is not a read and gets 404. " +
+        "When the read is the book's latest completed one, BookOrbit also sets the book's rating to the same value (bookRatingChanged: true), except that a book whose rating field is locked keeps its rating without an error. " +
+        "Needs no permission. Never retried automatically.",
+      inputSchema: setReadRatingInputShape,
+    },
+    async ({ attemptId, rating }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/reading-history/${attemptId}/rating`,
+          "PATCH",
+          { rating },
+          "the read rating",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          attemptId,
+          result: result.body,
+        });
+      }, "read the read's rating with get_reading_history"),
   );
 }

@@ -211,3 +211,105 @@ test("delete_reading_attempt: 504 is unconfirmed, 404 is a plain refusal", async
   assert.doesNotMatch(r.text, /Outcome unconfirmed/);
   assert.equal(refused.requests.length, 1);
 });
+
+// ---- 5.2 reread and per-read rating ----
+
+const rereading = {
+  status: "rereading",
+  source: "manual",
+  startedAt: "2026-12-01",
+  finishedAt: null,
+  updatedAt: "2026-12-01T10:00:00.000Z",
+};
+
+test("start_reread and set_read_rating are WRITE: with the right annotations", () => {
+  const h = personalTools(() => json({}));
+  const reread = h.configs.get("start_reread");
+  assert.ok(reread?.description?.startsWith("WRITE:"));
+  assert.deepEqual(reread.annotations, PERSONAL_DESTRUCTIVE_ANNOTATIONS);
+  const rating = h.configs.get("set_read_rating");
+  assert.ok(rating?.description?.startsWith("WRITE:"));
+  assert.deepEqual(rating.annotations, PERSONAL_OVERWRITE_ANNOTATIONS);
+  assert.match(rating.description, /set_rating/);
+  assert.match(rating.description, /get_reading_history/);
+});
+
+test("start_reread sends resetProgress only when given", async () => {
+  const h = personalTools(() => json(rereading, 201));
+  const { result, data } = await h.call("start_reread", {
+    bookId: 8,
+    resetProgress: true,
+  });
+  assert.ok(!result.isError);
+  await h.call("start_reread", { bookId: 8, resetProgress: false });
+  await h.call("start_reread", { bookId: 8 });
+  assert.equal(h.requests.length, 3);
+  for (const r of h.requests) {
+    assert.equal(r.method, "POST");
+    assert.equal(r.path, "/books/8/reading-attempts/start-reread");
+  }
+  assert.deepEqual(h.requests[0].body, { resetProgress: true });
+  assert.deepEqual(h.requests[1].body, { resetProgress: false });
+  assert.deepEqual(h.requests[2].body, {});
+  assert.deepEqual(data, { httpStatus: 201, bookId: 8, status: rereading });
+});
+
+test("start_reread refuses bad input before sending", async () => {
+  const h = personalTools(() => json(rereading, 201));
+  await assert.rejects(h.call("start_reread", { bookId: 8, resetProgress: "yes" }));
+  await assert.rejects(h.call("start_reread", { bookId: 1.5 }));
+  assert.equal(h.requests.length, 0);
+});
+
+test("start_reread: 504 is unconfirmed, 403 is a plain refusal", async () => {
+  const timeout = personalTools(gatewayTimeout);
+  const t = await timeout.call("start_reread", { bookId: 8 });
+  assert.ok(t.result.isError);
+  assert.match(t.text, /Outcome unconfirmed/);
+  assert.equal(timeout.requests.length, 1);
+  const refused = personalTools(() => json({ message: "Forbidden" }, 403));
+  const r = await refused.call("start_reread", { bookId: 8 });
+  assert.ok(r.result.isError);
+  assert.doesNotMatch(r.text, /Outcome unconfirmed/);
+  assert.equal(refused.requests.length, 1);
+});
+
+test("set_read_rating sends whole stars or null with one PATCH", async () => {
+  const h = personalTools(() => json({ rating: 4, bookRatingChanged: true }));
+  const { result, data } = await h.call("set_read_rating", { attemptId: 41, rating: 4 });
+  assert.ok(!result.isError);
+  assert.equal(h.requests[0].method, "PATCH");
+  assert.equal(h.requests[0].path, "/reading-history/41/rating");
+  assert.deepEqual(h.requests[0].body, { rating: 4 });
+  assert.deepEqual(data, {
+    httpStatus: 200,
+    attemptId: 41,
+    result: { rating: 4, bookRatingChanged: true },
+  });
+  await h.call("set_read_rating", { attemptId: 41, rating: null });
+  assert.equal(h.requests.length, 2);
+  assert.deepEqual(h.requests[1].body, { rating: null });
+});
+
+test("set_read_rating refuses out-of-range or fractional stars before sending", async () => {
+  const h = personalTools(() => json({ rating: 4, bookRatingChanged: false }));
+  for (const rating of [0, 6, 3.5]) {
+    await assert.rejects(h.call("set_read_rating", { attemptId: 41, rating }));
+  }
+  await assert.rejects(h.call("set_read_rating", { attemptId: 41 }));
+  assert.equal(h.requests.length, 0);
+});
+
+test("set_read_rating: 504 is unconfirmed, 404 is a plain refusal", async () => {
+  const timeout = personalTools(gatewayTimeout);
+  const t = await timeout.call("set_read_rating", { attemptId: 41, rating: 5 });
+  assert.match(t.text, /Outcome unconfirmed/);
+  assert.match(t.text, /get_reading_history/);
+  assert.equal(timeout.requests.length, 1);
+  const refused = personalTools(() => json({ message: "Read not found" }, 404));
+  const r = await refused.call("set_read_rating", { attemptId: 41, rating: 5 });
+  assert.ok(r.result.isError);
+  assert.match(r.text, /Read not found/);
+  assert.doesNotMatch(r.text, /Outcome unconfirmed/);
+  assert.equal(refused.requests.length, 1);
+});

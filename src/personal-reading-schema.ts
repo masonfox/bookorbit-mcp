@@ -57,3 +57,26 @@ export const updateReadingAttemptInputShape = {
 };
 
 export const deleteReadingAttemptInputShape = { bookId, attemptId };
+
+export const startRereadInputShape = {
+  bookId,
+  resetProgress: z
+    .boolean()
+    .optional()
+    .describe(
+      "false keeps the current reading position. Omitted or true clears it (BookOrbit's default).",
+    ),
+};
+
+export const setReadRatingInputShape = {
+  attemptId: positiveId.describe(
+    "Finished read's attempt ID: `attemptId` from get_reading_history, or `id` of a closed attempt from get_reading_attempts.",
+  ),
+  rating: z
+    .number()
+    .int()
+    .min(1)
+    .max(5)
+    .nullable()
+    .describe("Whole stars 1-5, or null to clear this read's rating."),
+};
