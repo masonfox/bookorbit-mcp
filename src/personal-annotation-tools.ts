@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { BookOrbitClient } from "./bookorbit-client.js";
 import {
+  PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
   okPersonal,
@@ -8,9 +9,21 @@ import {
   refuseInput,
 } from "./personal-tools.js";
 import {
+  annotationRefInputShape,
+  bulkUpdateAnnotationsInputShape,
   createAnnotationInputShape,
+  purgeAnnotationInputShape,
   updateAnnotationInputShape,
 } from "./personal-annotation-schema.js";
+
+/** Which rows each bulk action touches (annotation.repository.ts bulk* methods, v3.10.0). */
+const BULK_SKIP_NOTE: Record<string, string> = {
+  trash: "trash skips annotations already in the trash",
+  restore: "restore skips annotations that are not in the trash",
+  restyle: "restyle skips trashed annotations",
+  star: "star skips trashed and already-starred annotations",
+  unstar: "unstar skips trashed and unstarred annotations",
+};
 
 /**
  * Fork: personal tools for annotation and bookmark writes and annotation export
@@ -97,6 +110,100 @@ export function registerPersonalAnnotationTools(
           annotation: result.body,
         });
       }, `read the annotation with get_annotations (bookId ${bookId}) to see whether the change landed`);
+    },
+  );
+
+  // ---- 4.2 trash / purge / bulk ----
+
+  server.registerTool(
+    "delete_annotation",
+    {
+      title: "Trash an annotation",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Move one of the configured user's annotations to the trash (DELETE /books/{bookId}/annotations/{annotationId}). It disappears from active lists but can be restored with bulk_update_annotations action restore; purge_annotation deletes it for good. " +
+        "An annotation already in the trash is not found (404). Never retried automatically.",
+      inputSchema: annotationRefInputShape,
+    },
+    async ({ bookId, annotationId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/books/${bookId}/annotations/${annotationId}`,
+          "DELETE",
+          undefined,
+          "the annotation deletion",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          bookId,
+          annotationId,
+          trashed: true,
+        });
+      }, `look for annotation ${annotationId} with list_annotations status 'trashed'`),
+  );
+
+  server.registerTool(
+    "purge_annotation",
+    {
+      title: "Permanently delete an annotation",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Permanently delete one of the configured user's annotations (DELETE /annotations/{annotationId}). This cannot be undone. " +
+        "The annotation must already be in the trash (use delete_annotation first); otherwise BookOrbit answers 404. " +
+        "While a synced KOReader/Kobo device has not yet acknowledged the deletion, BookOrbit refuses with 409 ANNOTATION_PURGE_PENDING_DEVICE_SYNC: sync the device first or keep it in the trash. Never retried automatically.",
+      inputSchema: purgeAnnotationInputShape,
+    },
+    async ({ annotationId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/annotations/${annotationId}`,
+          "DELETE",
+          undefined,
+          "the annotation purge",
+        );
+        return okPersonal({ httpStatus: result.httpStatus, annotationId, purged: true });
+      }, `check whether annotation ${annotationId} is still listed by list_annotations status 'trashed'`),
+  );
+
+  server.registerTool(
+    "bulk_update_annotations",
+    {
+      title: "Bulk annotation action",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Apply one action to 1-500 of the configured user's annotations (POST /annotations/bulk): trash, restore (from the trash), restyle (needs color and/or style), star or unstar. color and style are accepted only with restyle. " +
+        "Annotations that are not the user's, are in inaccessible libraries, or are not in the state the action applies to are skipped silently: the result's affected count can be lower than requested. Never retried automatically.",
+      inputSchema: bulkUpdateAnnotationsInputShape,
+    },
+    async ({ action, annotationIds, color, style }) => {
+      const restyling = action === "restyle";
+      if (restyling && color === undefined && style === undefined)
+        return refuseInput("restyle needs color, style or both.");
+      if (!restyling && (color !== undefined || style !== undefined))
+        return refuseInput(`color and style apply only to restyle, not ${action}.`);
+      const ids = [...new Set(annotationIds)];
+      return personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          "/annotations/bulk",
+          "POST",
+          { ids, action, ...defined({ color, style }) },
+          `the bulk annotation ${action}`,
+        );
+        const affected = (result.body as { affected?: unknown } | null)?.affected;
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          action,
+          requested: ids.length,
+          affected: typeof affected === "number" ? affected : null,
+          ...(typeof affected !== "number"
+            ? { result: result.body, note: "BookOrbit did not report an affected count." }
+            : affected < ids.length
+              ? {
+                  note: `${ids.length - affected} of ${ids.length} were skipped: ${BULK_SKIP_NOTE[action]}, and annotations that are not yours or are in libraries you cannot access are ignored.`,
+                }
+              : {}),
+        });
+      }, "check the annotations with list_annotations (status 'active' or 'trashed') before repeating the action");
     },
   );
 }

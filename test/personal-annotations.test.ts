@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
 } from "../src/personal-tools.js";
@@ -177,5 +178,157 @@ test("update_annotation on 504 is unconfirmed; a 404 is a plain refusal", async 
   });
   assert.equal(refused.result.isError, true);
   assert.equal(g.requests.length, 1);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+});
+
+// ---- 4.2 trash / purge / bulk ----
+
+const noContent = () => new Response(null, { status: 204 });
+
+test("delete, purge and bulk annotation tools are destructive WRITE tools", () => {
+  const h = personalTools(() => json({}));
+  for (const name of [
+    "delete_annotation",
+    "purge_annotation",
+    "bulk_update_annotations",
+  ]) {
+    const cfg = h.configs.get(name)!;
+    assert.match(cfg.description!, /^WRITE: /, name);
+    assert.deepEqual(cfg.annotations, PERSONAL_DESTRUCTIVE_ANNOTATIONS, name);
+  }
+  const purge = h.configs.get("purge_annotation")!.description!;
+  assert.match(purge, /Permanently/);
+  assert.match(purge, /cannot be undone/);
+  assert.match(purge, /must already be in the trash/);
+});
+
+test("delete_annotation sends one DELETE /books/5/annotations/12 without a body", async () => {
+  const h = personalTools(noContent);
+  const { result, data } = await h.call("delete_annotation", {
+    bookId: 5,
+    annotationId: 12,
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(
+    h.requests.map((r) => [r.method, r.path, r.body]),
+    [["DELETE", "/books/5/annotations/12", undefined]],
+  );
+  assert.deepEqual(data, { httpStatus: 204, bookId: 5, annotationId: 12, trashed: true });
+});
+
+test("delete_annotation on 504 is unconfirmed; a 404 is a plain refusal", async () => {
+  const h = personalTools(unavailable);
+  const { text } = await h.call("delete_annotation", { bookId: 5, annotationId: 12 });
+  assert.equal(h.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+  const g = personalTools(() =>
+    json({ message: "Annotation 12 not found for book 5" }, 404),
+  );
+  const refused = await g.call("delete_annotation", { bookId: 5, annotationId: 12 });
+  assert.equal(refused.result.isError, true);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+  await assert.rejects(g.call("delete_annotation", { bookId: -1, annotationId: 12 }));
+  assert.equal(g.requests.length, 1);
+});
+
+test("purge_annotation sends DELETE /annotations/{id}; a 409 pending sync is a refusal", async () => {
+  const h = personalTools(noContent);
+  const { data } = await h.call("purge_annotation", { annotationId: 12 });
+  assert.deepEqual(
+    h.requests.map((r) => [r.method, r.path]),
+    [["DELETE", "/annotations/12"]],
+  );
+  assert.deepEqual(data, { httpStatus: 204, annotationId: 12, purged: true });
+
+  const g = personalTools(() =>
+    json(
+      {
+        errorCode: "ANNOTATION_PURGE_PENDING_DEVICE_SYNC",
+        message: "This annotation is still queued for deletion on a synced device.",
+      },
+      409,
+    ),
+  );
+  const refused = await g.call("purge_annotation", { annotationId: 12 });
+  assert.equal(refused.result.isError, true);
+  assert.equal(g.requests.length, 1);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+
+  const u = personalTools(unavailable);
+  const { text } = await u.call("purge_annotation", { annotationId: 12 });
+  assert.equal(u.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+});
+
+test("bulk_update_annotations sends de-duplicated ids and reports skipped rows", async () => {
+  const h = personalTools(() => json({ affected: 2 }));
+  const { result, data } = await h.call("bulk_update_annotations", {
+    action: "restyle",
+    annotationIds: [3, 1, 3, 2],
+    color: "green",
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/annotations/bulk");
+  assert.deepEqual(h.requests[0].body, {
+    ids: [3, 1, 2],
+    action: "restyle",
+    color: "green",
+  });
+  const out = data as { requested: number; affected: number; note: string };
+  assert.equal(out.requested, 3);
+  assert.equal(out.affected, 2);
+  assert.match(out.note, /1 of 3 were skipped/);
+
+  await h.call("bulk_update_annotations", { action: "restore", annotationIds: [7] });
+  assert.deepEqual(h.requests[1].body, { ids: [7], action: "restore" });
+});
+
+test("bulk_update_annotations refuses restyle rules and bad id lists before sending", async () => {
+  const h = personalTools(() => json({ affected: 1 }));
+  const restyle = await h.call("bulk_update_annotations", {
+    action: "restyle",
+    annotationIds: [1],
+  });
+  assert.equal(restyle.result.isError, true);
+  assert.match(restyle.text, /restyle needs color, style or both/);
+  const star = await h.call("bulk_update_annotations", {
+    action: "star",
+    annotationIds: [1],
+    color: "red",
+  });
+  assert.equal(star.result.isError, true);
+  assert.match(star.text, /only to restyle/);
+  await assert.rejects(
+    h.call("bulk_update_annotations", { action: "star", annotationIds: [] }),
+  );
+  await assert.rejects(
+    h.call("bulk_update_annotations", {
+      action: "star",
+      annotationIds: Array.from({ length: 501 }, (_, i) => i + 1),
+    }),
+  );
+  await assert.rejects(
+    h.call("bulk_update_annotations", { action: "purge", annotationIds: [1] }),
+  );
+  assert.equal(h.requests.length, 0);
+});
+
+test("bulk_update_annotations on 504 is unconfirmed; a 403 is a plain refusal", async () => {
+  const h = personalTools(unavailable);
+  const { text } = await h.call("bulk_update_annotations", {
+    action: "trash",
+    annotationIds: [1],
+  });
+  assert.equal(h.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+  const g = personalTools(() =>
+    json({ message: "API key is read-only", errorCode: "API_KEY_READ_ONLY" }, 403),
+  );
+  const refused = await g.call("bulk_update_annotations", {
+    action: "unstar",
+    annotationIds: [1],
+  });
+  assert.equal(refused.result.isError, true);
   assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
 });

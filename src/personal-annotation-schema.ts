@@ -97,3 +97,43 @@ export const updateAnnotationInputShape = {
   style: style.optional(),
   starred: z.boolean().optional().describe("Star (true) or unstar (false)."),
 };
+
+// ---- 4.2 trash / purge / bulk ----
+
+export const annotationRefInputShape = { bookId, annotationId };
+
+export const purgeAnnotationInputShape = {
+  annotationId: positiveId.describe(
+    "ID of a trashed annotation, from list_annotations with status 'trashed'.",
+  ),
+};
+
+/** `ANNOTATION_BULK_ACTIONS` (packages/types/src/annotation.ts). */
+export const ANNOTATION_BULK_ACTIONS = [
+  "trash",
+  "restore",
+  "restyle",
+  "star",
+  "unstar",
+] as const;
+
+/** `AnnotationBulkDto.ids`: 1-500 positive integers. */
+export const MAX_BULK_ANNOTATION_IDS = 500;
+
+/** `AnnotationBulkDto` (dto/annotation-hub.dto.ts). */
+export const bulkUpdateAnnotationsInputShape = {
+  action: z
+    .enum(ANNOTATION_BULK_ACTIONS)
+    .describe(
+      "trash (move active annotations to the trash), restore (bring trashed ones back), restyle (set color and/or style on active ones), star or unstar (active ones).",
+    ),
+  annotationIds: z
+    .array(positiveId)
+    .min(1)
+    .max(MAX_BULK_ANNOTATION_IDS)
+    .describe(
+      "1-500 annotation IDs from list_annotations or get_annotations (duplicates are sent once).",
+    ),
+  color: color.optional().describe("restyle only: the new colour (1-20 chars)."),
+  style: style.optional().describe("restyle only: the new style."),
+};
