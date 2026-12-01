@@ -13,7 +13,12 @@ const cache = await mkdtemp(join(tmpdir(), "bookorbit-smoke-"));
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [fileURLToPath(new URL("../dist/server.js", import.meta.url))],
-  env: { ...process.env, CACHE_DIR: cache } as Record<string, string>,
+  // This check pins the base (non-admin) tool surface, so admin tools stay off even when
+  // .env enables them.
+  env: { ...process.env, CACHE_DIR: cache, BOOKORBIT_ADMIN_TOOLS: "false" } as Record<
+    string,
+    string
+  >,
   stderr: "pipe",
 });
 const client = new Client({ name: "bookorbit-smoke", version: "0.2.0" });
