@@ -67,6 +67,37 @@ function withWarning(result: ToolResult, warning: string | undefined): ToolResul
   };
 }
 
+/** Dedicated tools that cover what a streaming route offers, by path prefix. */
+const STREAM_ALTERNATIVES: Array<[prefix: string, hint: string]> = [
+  ["/metadata-fetch/", "For external book metadata search use search_requestable_books."],
+  [
+    "/authors/metadata/",
+    "For external author metadata search use search_author_metadata.",
+  ],
+];
+
+/**
+ * An `@Sse` route answers `text/event-stream` and never ends, so reading its body would hang
+ * until the client timeout. Cancel the body right away (without awaiting it) and return an error.
+ */
+function eventStreamRefusal(
+  res: Response,
+  request: string,
+  path: string,
+): ToolResult | null {
+  const type = res.headers.get("content-type") ?? "";
+  if (!/^\s*text\/event-stream\b/i.test(type)) return null;
+  void res.body?.cancel().catch(() => {});
+  const alternative = STREAM_ALTERNATIVES.find(([prefix]) =>
+    path.startsWith(prefix),
+  )?.[1];
+  return fail(
+    `${request} answered with text/event-stream: the route streams server-sent events and is ` +
+      "not readable through api_get. The stream was closed without reading it." +
+      (alternative ? `\nHint: ${alternative}` : ""),
+  );
+}
+
 const BODY_HINT =
   "Narrow the request with query parameters (paging, a smaller size or filters) to see the rest.";
 
@@ -107,7 +138,8 @@ export function registerApiAdminTools(server: McpServer, client: BookOrbitClient
         "Escape hatch: send one read request to any BookOrbit /api/v1 path not covered by a dedicated tool, and return the status and body (capped). " +
         "Sends GET, or a POST with no body only when list_api_routes marks the route readKeySafe; other POSTs are refused (use api_write). " +
         "Refuses, without sending, paths with '..', a URL scheme, '//', '\\', '?', '#', /auth routes other than /auth/me, and routes BookOrbit closes to API keys (e.g. /jobs, App Attest routes). " +
-        `A path missing from the ${ROUTE_CATALOG_VERSION} catalog is still sent, with a warning. Find paths with list_api_routes; query values go in query (arrays repeat the key).`,
+        `A path missing from the ${ROUTE_CATALOG_VERSION} catalog is still sent, with a warning. Find paths with list_api_routes; query values go in query (arrays repeat the key). ` +
+        "Server-sent event streams (text/event-stream) are closed at once and reported as an error.",
       inputSchema: apiGetInputShape,
     },
     async ({ path, query, method }) => {
@@ -117,6 +149,8 @@ export function registerApiAdminTools(server: McpServer, client: BookOrbitClient
       const target = check.path + buildQuery(query);
       const result = await guard(async () => {
         const res = await client.adminRead(target, { method: verb });
+        const streaming = eventStreamRefusal(res, `${verb} ${target}`, check.path);
+        if (streaming) return streaming;
         return okCapped(
           {
             ...(check.warning ? { warning: check.warning } : {}),

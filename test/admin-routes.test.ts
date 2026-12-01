@@ -27,11 +27,8 @@ function allowed(check: PathCheck) {
   return check as Extract<PathCheck, { ok: true }>;
 }
 
-test("catalog holds about 984 entries with all six fields", () => {
-  assert.ok(
-    ROUTE_CATALOG.length > 950 && ROUTE_CATALOG.length < 1020,
-    `${ROUTE_CATALOG.length}`,
-  );
+test("catalog holds 987 entries with all six fields", () => {
+  assert.equal(ROUTE_CATALOG.length, 987);
   for (const route of ROUTE_CATALOG) {
     assert.deepEqual(Object.keys(route), [
       "method",
@@ -49,6 +46,34 @@ test("catalog holds about 984 entries with all six fields", () => {
     assert.equal(typeof route.apiKeyForbidden, "boolean");
   }
   assert.ok(!ROUTE_CATALOG.some((route) => route.path.startsWith("/kobo/:deviceToken")));
+});
+
+test("catalog includes the four @Sse routes as GET", () => {
+  const sse = [
+    ["/metadata-fetch/stream", "MetadataFetchController.stream", []],
+    ["/authors/metadata/stream", "AuthorsController.streamMetadata", []],
+    [
+      "/hardcover/sync/stream",
+      "HardcoverController.getSyncStatusStream",
+      ["hardcover_sync"],
+    ],
+    [
+      "/storygraph/sync/stream",
+      "StorygraphController.getSyncStatusStream",
+      ["storygraph_sync"],
+    ],
+  ] as const;
+  for (const [path, handler, permissions] of sse) {
+    const route = entry("GET", path);
+    assert.ok(route, path);
+    assert.equal(route.handler, handler);
+    assert.deepEqual(route.permissions, permissions);
+    assert.equal(route.apiKeyForbidden, false);
+  }
+  assert.equal(
+    searchRoutes({ search: "/metadata-fetch/stream" }).routes[0]?.method,
+    "GET",
+  );
 });
 
 test("catalog records the v3.10.0 policy flags", () => {

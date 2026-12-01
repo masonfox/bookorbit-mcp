@@ -101,6 +101,53 @@ test("api_get on an EPUB resource path matches the trailing-* route without a wa
   assert.doesNotMatch(text, /not found in the BookOrbit/);
 });
 
+/** A `text/event-stream` response whose body never closes; `cancelled` flips on cancel. */
+function endlessEventStream() {
+  const state = { cancelled: false };
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("event: ping\ndata: {}\n\n"));
+      // Never closed: a reader would wait forever.
+    },
+    cancel() {
+      state.cancelled = true;
+    },
+  });
+  const response = new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+  });
+  return { response, state };
+}
+
+test("api_get cancels a text/event-stream body and errors promptly", async () => {
+  const stream = endlessEventStream();
+  const h = adminTools(() => stream.response);
+  const started = Date.now();
+  const { result, text } = await h.call("api_get", { path: "/authors/metadata/stream" });
+  assert.ok(Date.now() - started < 2000, "did not wait for the request timeout");
+  assert.equal(result.isError, true);
+  assert.match(text, /streams server-sent events and is not readable through api_get/);
+  assert.match(text, /search_author_metadata/);
+  assert.deepEqual(paths(h), ["GET /authors/metadata/stream"]);
+  // cancel() runs asynchronously; let it settle.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stream.state.cancelled, true);
+});
+
+test("api_get points book metadata streams at search_requestable_books", async () => {
+  const stream = endlessEventStream();
+  const h = adminTools(() => stream.response);
+  const { result, text } = await h.call("api_get", {
+    path: "/metadata-fetch/stream",
+    query: { title: "Synthetic" },
+  });
+  assert.equal(result.isError, true);
+  assert.match(text, /search_requestable_books/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(stream.state.cancelled, true);
+});
+
 test("api_get sends an uncatalogued path with the not-in-catalog warning", async () => {
   const h = ok();
   const { result, data } = await h.call("api_get", { path: "/does-not-exist" });
