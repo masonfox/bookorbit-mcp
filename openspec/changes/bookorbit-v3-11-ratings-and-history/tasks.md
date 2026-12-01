@@ -36,5 +36,5 @@
 
 ## Workflow follow-up
 
-- Retargeting the baseline to v3.11.0 (route catalog regeneration, version-watch tracked version, "targets v3.10.0" wording) is a separate change.
+- Retargeting the baseline to v3.11.0 ("targets v3.10.0" wording, v3.10.0-pinned admin DTO values) is a separate change. The route catalog and version-watch tracked version were already moved to v3.11.0 by `d7ba12e`, and the catalog's version label now matches.
 - Archive this change after review and merge.

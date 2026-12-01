@@ -20,7 +20,7 @@ On the MCP side, `setRatingInputShape` is an `int().min(1).max(5)`. `shapeBookLi
 
 **Non-Goals:**
 
-- Retargeting the project baseline to v3.11.0: route catalog regeneration, the version-watch tracked version, and the "targets v3.10.0" wording. That is a follow-up change.
+- Retargeting the project baseline to v3.11.0: the "targets v3.10.0" wording and the v3.10.0-pinned admin DTO values in `src/admin-schema.ts`. That is a follow-up change. (The audit commit `d7ba12e` on this branch already regenerated `src/admin-routes.json` from v3.11.0 and moved the version-watch tracked version to v3.11.0; Phase 5 review synced `ROUTE_CATALOG_VERSION` and the regeneration instructions to that catalog.)
 - `PATCH /reading-history/:attemptId/rating`, the per-read rating that has existed since v3.10 and now also takes half stars. No tool exists for it today and none was requested.
 - Changing `get_reading_history_summary`'s `averageRating`. It is already a plain number and may now be fractional, which needs no code change.
 

@@ -303,11 +303,11 @@ BookOrbit v3.10.0 requires **`library_delete_books`** for `GET /maintenance/miss
 
 | Tool                                                 | What it does                                                                                                                                                           |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_api_routes(search?, method?, prefix?, limit?)` | Search the committed BookOrbit v3.10.0 route catalog (`src/admin-routes.json`): method, path, handler, permissions, `readKeySafe`, `apiKeyForbidden`. No network call. |
+| `list_api_routes(search?, method?, prefix?, limit?)` | Search the committed BookOrbit v3.11.0 route catalog (`src/admin-routes.json`): method, path, handler, permissions, `readKeySafe`, `apiKeyForbidden`. No network call. |
 | `api_get(path, query?, method?)`                     | One `GET`, or a body-less `POST` only to a route the catalog marks `readKeySafe`; other POSTs are refused and pointed at `api_write`.                                  |
 | `api_write(method, path, query?, body?)`             | WRITE: one `POST`, `PUT`, `PATCH` or `DELETE` with an optional JSON body. Destructive and not idempotent.                                                              |
 
-Both request tools refuse, without sending, paths with `..`, a URL scheme, `//`, `\`, `?` or `#`; `/auth` routes other than `GET /auth/me`; and catalog routes BookOrbit closes to API keys (interactive-only routes such as `/jobs`, and App Attest routes). A path not in the catalog is still sent, with a warning. Permissions are whatever the route requires (`list_api_routes` shows them). The catalog is regenerated with `scripts/generate-route-catalog.mts` against a BookOrbit checkout.
+Both request tools refuse, without sending, paths with `..`, a URL scheme, `//`, `\`, `?` or `#`; `/auth` routes other than `GET /auth/me`; and catalog routes BookOrbit closes to API keys (interactive-only routes such as `/jobs`, and App Attest routes). A path not in the catalog is still sent, with a warning. Permissions are whatever the route requires (`list_api_routes` shows them). The catalog is regenerated with `scripts/generate-route-catalog.mts` against a BookOrbit checkout; the committed one is from v3.11.0.
 
 ### API key permissions
 
