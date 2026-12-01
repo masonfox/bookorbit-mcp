@@ -126,7 +126,7 @@ export function okCapped(
  */
 export function unconfirmedNote(check: string): string {
   return (
-    "Outcome unconfirmed: the request was sent once and not retried; BookOrbit may or " +
+    "Outcome unconfirmed: the request was not retried after this outcome; BookOrbit may or " +
     `may not have applied it. Before trying again, ${check}.`
   );
 }

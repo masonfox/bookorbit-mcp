@@ -36,12 +36,17 @@ Every personal tool that changes server state SHALL have a description starting 
 
 ### Requirement: Writes sent once
 
-A personal write SHALL be sent at most once per tool call and never retried. A 5xx, timeout or lost connection after sending MUST produce a tool error saying the outcome is unconfirmed and naming what to check. A 4xx MUST be reported as a refusal without that note. An authentication failure before sending MUST be reported as not applied.
+A personal write SHALL NOT be resent after an outcome that may have been applied (a 2xx, 5xx, timeout or lost connection); only a 401 refusal, which was not applied, is sent again once after a password re-login, as upstream's writes do. A 5xx, timeout or lost connection after sending MUST produce a tool error saying the outcome is unconfirmed and naming what to check. A 4xx MUST be reported as a refusal without that note. An authentication failure before sending MUST be reported as not applied.
 
 #### Scenario: Unconfirmed write
 
 - **WHEN** `update_annotation` is called and BookOrbit answers 504
 - **THEN** exactly one PATCH was sent and the error says the outcome is unconfirmed and how to check it
+
+#### Scenario: 401 refusal resent once
+
+- **WHEN** `update_annotation` is called with password authentication and BookOrbit answers the PATCH with 401, which its auth guard sends before any handler runs
+- **THEN** the client logs in again and sends the PATCH once more, and does not send it a third time
 
 #### Scenario: Refusal
 

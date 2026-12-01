@@ -102,7 +102,7 @@ test("adminWriteGuard adds the unconfirmed note after a 502, with one request se
   assert.ok(text.endsWith(unconfirmedNote(CHECK)));
   assert.equal(
     unconfirmedNote(CHECK),
-    "Outcome unconfirmed: the request was sent once and not retried; BookOrbit may or " +
+    "Outcome unconfirmed: the request was not retried after this outcome; BookOrbit may or " +
       "may not have applied it. Before trying again, check the book with get_book.",
   );
 });
