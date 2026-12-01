@@ -1,6 +1,6 @@
 # Annotations: highlights and notes
 
-These v3.2.0 endpoints read the configured user's annotations. All MCP annotation calls remain live and uncached; pages start at 1, page size defaults to 25 with maximum 100.
+These endpoints read, write and export the configured user's annotations and bookmarks (see [Writes](#writes) and [Export](#export)). All MCP annotation calls remain live and uncached; pages start at 1, page size defaults to 25 with maximum 100.
 
 ## Hub list
 
@@ -70,4 +70,41 @@ BookOrbit annotation chapter indices/CFIs describe its reader model. They are no
 
 Verified against [annotation types](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/packages/types/src/annotation.ts), [response DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/annotation-response.dto.ts), [hub DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/annotation-hub.dto.ts), [per-book DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/annotation-query.dto.ts), [hub service](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation-hub.service.ts), and [per-book controller](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation.controller.ts).
 
-Annotation writes, export, retry, restore, and sync operations are outside this MCP's scope.
+## Writes
+
+These default-mode personal tools change the configured user's own annotations and bookmarks. Each description starts with `WRITE:`; each write is sent once and never retried. A 5xx, timeout or lost connection is reported as an unconfirmed outcome naming the read tool to check first; a 4xx is reported as BookOrbit's refusal. Input is checked against the v3.10.0 DTOs before sending, and only the fields the caller gives are sent (BookOrbit rejects unknown properties). No special permission is needed beyond access to the book; a read-only API key refuses every write with `API_KEY_READ_ONLY`.
+
+Annotation locations are BookOrbit reader locators. Take `cfi`, `jumpFileId` (sent as `bookFileId`) and `pdf` from `get_annotations`/`list_annotations`, and bookmark CFIs from `get_bookmarks`. MCP `list_chapters` section indices and `get_chapter` offsets are not CFIs.
+
+| MCP tool                  | Route                                            | Body                                                                                                                    |
+| ------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `create_annotation`       | `POST /api/v1/books/{bookId}/annotations`        | `CreateAnnotationDto { text, cfi? (1-2000) \| pdf?, bookFileId?, color? (≤ 20), style?, note?, chapterTitle? (≤ 500) }` |
+| `update_annotation`       | `PATCH /api/v1/books/{bookId}/annotations/{id}`  | `UpdateAnnotationDto { note? (null clears), color?, style?, starred? }`; at least one                                   |
+| `delete_annotation`       | `DELETE /api/v1/books/{bookId}/annotations/{id}` | none; 204                                                                                                               |
+| `purge_annotation`        | `DELETE /api/v1/annotations/{id}`                | none; 204                                                                                                               |
+| `bulk_update_annotations` | `POST /api/v1/annotations/bulk`                  | `AnnotationBulkDto { ids (1-500), action, color?, style? }`                                                             |
+| `create_bookmark`         | `POST /api/v1/books/{bookId}/bookmarks`          | `CreateBookmarkDto { cfi (1-2000), title (1-500), bookFileId? }`                                                        |
+| `update_bookmark`         | `PATCH /api/v1/books/{bookId}/bookmarks/{id}`    | `UpdateBookmarkDto { title? (trimmed, 1-500), note? (trimmed, ≤ 4000; null or blank clears) }`; at least one            |
+| `delete_bookmark`         | `DELETE /api/v1/books/{bookId}/bookmarks/{id}`   | none; 204                                                                                                               |
+
+**Create.** `CreateAnnotationDto` needs exactly one of `cfi` or `pdf`. `pdf` is `{ page (integer ≥ 0), rect, rects (≥ 1) }`, each rectangle `{ x, y, width > 0, height > 0 }`, and needs `bookFileId` of a PDF file. `text` must be non-empty with a `cfi`; a PDF highlight may have empty text. BookOrbit checks that `bookFileId` belongs to the book. `color` defaults to `yellow` and `style` to `highlight`; styles are `ANNOTATION_STYLES`: `highlight`, `underline`, `strikethrough`, `squiggly`, `invert`. The MCP refuses an empty colour. The tool returns `{ httpStatus, bookId, annotation }` with the new annotation and its `id`.
+
+**Update.** Only active annotations of the configured user can be updated; a trashed one is a 404. Toggling `starred` alone does not bump the version synced devices pull. Returns `{ httpStatus, bookId, annotationId, annotation }`.
+
+**Trash, restore, purge.** `delete_annotation` is a soft delete: it sets `deletedAt` and the annotation moves to the trash (`list_annotations` with `status: "trashed"`). Restore uses `bulk_update_annotations` with action `restore` (the single-row `POST /annotations/{id}/restore` route is not exposed). `purge_annotation` is permanent and cannot be undone. It deletes only an annotation that is already in the trash (otherwise 404 "not found in trash"), and BookOrbit refuses with 409 `ANNOTATION_PURGE_PENDING_DEVICE_SYNC` while a synced KOReader/Kobo device has not acknowledged the deletion.
+
+**Bulk.** Actions are `ANNOTATION_BULK_ACTIONS`: `trash`, `restore`, `restyle`, `star`, `unstar`. `restyle` needs `color`, `style` or both; the other actions refuse them before sending. The MCP de-duplicates `annotationIds` before sending. BookOrbit answers `{ affected }` and silently skips rows it does not apply to: other users' annotations, annotations in libraries the user cannot access, and rows in the wrong state (`trash` skips trashed rows, `restore` skips active ones, `restyle` skips trashed ones, `star`/`unstar` skip trashed rows and rows already in that state). The MCP returns `{ httpStatus, action, requested, affected }` with a `note` when `affected` is lower than `requested`.
+
+**Bookmarks.** `create_bookmark` returns an existing live bookmark at the same CFI unchanged rather than adding a second one, and brings a deleted bookmark at that CFI back with the new title. Without `bookFileId`, BookOrbit picks the file it thinks the CFI came from. `delete_bookmark` is a soft delete with no restore route; creating a bookmark at the same CFI restores it. A missing bookmark is a 404 refusal.
+
+## Export
+
+### `GET /api/v1/annotations/export`
+
+MCP tool: `export_annotations(format?, bookId?, search?, chapter?, colors?, styles?, origins?, dateFrom?, dateTo?, hasNote?, needsReview?, status?)`, read-only. `format` is `md` (default), `csv` or `json` (`AnnotationExportQueryDto`). The filters are the hub filters above with `list_annotations`' input shapes; list filters are sent comma-separated and dates filter on the highlight time. `AnnotationExportQueryDto` also accepts `page`, `pageSize`, `sortBy` and `sortDir`, but the export ignores them, so the MCP does not offer them.
+
+BookOrbit exports at most 5000 annotations, book by book and in reading order within each book, and answers with `text/markdown`, `text/csv` or `application/json` (UTF-8) and an attachment filename. The MCP checks that the content type matches the requested format and returns the body text unchanged. Output over about 60,000 characters is cut, with a trailing note giving the original length and the filters to narrow by.
+
+Verified against the v3.10.0 [per-book controller](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation.controller.ts), [hub controller](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation-hub.controller.ts), [create DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/create-annotation.dto.ts), [update DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/update-annotation.dto.ts), [hub DTO](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/dto/annotation-hub.dto.ts), [annotation service](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation.service.ts), [hub service](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation-hub.service.ts), [export service](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/annotation/annotation-export.service.ts), [bookmark controller](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/bookmark/bookmark.controller.ts) and [bookmark service](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/bookmark/bookmark.service.ts).
+
+Annotation position retry, the single-row restore route, sync detail and device sync operations remain outside this MCP's scope.

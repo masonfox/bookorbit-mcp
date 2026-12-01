@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_OUTPUT_CAP,
+  PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
 } from "../src/personal-tools.js";
 import { json, personalTools } from "./helpers.js";
@@ -450,4 +452,102 @@ test("delete_bookmark sends one DELETE; a 404 is a refusal without the unconfirm
   const { text } = await u.call("delete_bookmark", { bookId: 5, bookmarkId: 8 });
   assert.equal(u.requests.length, 1);
   assert.match(text, /Outcome unconfirmed/);
+});
+
+// ---- 4.4 export ----
+
+const textResponse = (body: string, contentType: string, status = 200) =>
+  new Response(body, { status, headers: { "content-type": contentType } });
+
+test("export_annotations is a read-only tool", () => {
+  const h = personalTools(() => json({}));
+  const cfg = h.configs.get("export_annotations")!;
+  assert.deepEqual(cfg.annotations, PERSONAL_READ_ANNOTATIONS);
+  assert.doesNotMatch(cfg.description!, /^WRITE/);
+});
+
+test("export_annotations GETs format=md with a book filter and returns the text as-is", async () => {
+  const md = "# Annotations\n\n## A Synthetic Book\n\n> A line\n";
+  const h = personalTools(() => textResponse(md, "text/markdown; charset=utf-8"));
+  const { result, text } = await h.call("export_annotations", {
+    format: "md",
+    bookId: 5,
+  });
+  assert.ok(!result.isError);
+  assert.equal(text, md);
+  assert.deepEqual(
+    h.requests.map((r) => [r.method, r.path]),
+    [["GET", "/annotations/export?format=md&bookId=5"]],
+  );
+});
+
+test("export_annotations sends every filter, joining list filters with commas", async () => {
+  const csv = "book,text\nA,line\n";
+  const h = personalTools(() => textResponse(csv, "text/csv; charset=utf-8"));
+  const { text } = await h.call("export_annotations", {
+    format: "csv",
+    search: "orbit",
+    chapter: "One",
+    colors: ["#FFD54F", "green"],
+    styles: ["highlight", "underline"],
+    origins: ["web", "kobo"],
+    dateFrom: "2026-01-01",
+    dateTo: "2026-02-01T00:00:00Z",
+    hasNote: true,
+    needsReview: false,
+    status: "trashed",
+  });
+  assert.equal(text, csv);
+  const url = new URL(`https://x.invalid${h.requests[0].path}`);
+  assert.equal(url.pathname, "/annotations/export");
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    format: "csv",
+    search: "orbit",
+    chapter: "One",
+    dateFrom: "2026-01-01",
+    dateTo: "2026-02-01T00:00:00Z",
+    hasNote: "true",
+    needsReview: "false",
+    status: "trashed",
+    colors: "#FFD54F,green",
+    styles: "highlight,underline",
+    origins: "web,kobo",
+  });
+});
+
+test("export_annotations defaults to md and refuses bad filters before sending", async () => {
+  const h = personalTools(() => textResponse("# Annotations\n", "text/markdown"));
+  await h.call("export_annotations", {});
+  assert.equal(h.requests[0].path, "/annotations/export?format=md");
+  await assert.rejects(h.call("export_annotations", { format: "pdf" }));
+  await assert.rejects(h.call("export_annotations", { search: "s".repeat(201) }));
+  await assert.rejects(h.call("export_annotations", { status: "deleted" }));
+  await assert.rejects(h.call("export_annotations", { dateFrom: "yesterday" }));
+  assert.equal(h.requests.length, 1);
+});
+
+test("export_annotations truncates an export over 60k characters with the original length", async () => {
+  const big = JSON.stringify(
+    Array.from({ length: 2000 }, (_, i) => ({ id: i + 1, text: "x".repeat(40) })),
+  );
+  assert.ok(big.length > PERSONAL_OUTPUT_CAP);
+  const h = personalTools(() => textResponse(big, "application/json; charset=utf-8"));
+  const { result, text } = await h.call("export_annotations", { format: "json" });
+  assert.ok(!result.isError);
+  assert.ok(text.length <= PERSONAL_OUTPUT_CAP);
+  assert.match(text, /\[output truncated\]/);
+  assert.match(text, new RegExp(`"originalLength":${big.length}`));
+  assert.match(text, /narrow it with bookId/);
+});
+
+test("export_annotations refuses an unexpected content type and reports upstream errors", async () => {
+  const h = personalTools(() => textResponse("<html></html>", "text/html"));
+  const { result, text } = await h.call("export_annotations", { format: "csv" });
+  assert.equal(result.isError, true);
+  assert.match(text, /content type 'text\/html'/);
+
+  const g = personalTools(() => json({ message: "Bad Request" }, 400));
+  const failed = await g.call("export_annotations", { format: "json" });
+  assert.equal(failed.result.isError, true);
+  assert.equal(g.requests.length, 1);
 });

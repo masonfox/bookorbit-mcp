@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { BookOrbitClient } from "./bookorbit-client.js";
+import { fail, guard } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_READ_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
   okPersonal,
@@ -14,6 +16,7 @@ import {
   bulkUpdateAnnotationsInputShape,
   createAnnotationInputShape,
   createBookmarkInputShape,
+  exportAnnotationsInputShape,
   purgeAnnotationInputShape,
   updateAnnotationInputShape,
   updateBookmarkInputShape,
@@ -35,6 +38,19 @@ const BULK_SKIP_NOTE: Record<string, string> = {
  * `annotation-hub.controller.ts` and `bookmark/bookmark.controller.ts`. These
  * routes need access to the book and act only on the configured user's own rows.
  */
+
+/** The content type BookOrbit's export handler sets per format (annotation-export.service.ts). */
+const EXPORT_CONTENT_TYPES = {
+  md: "text/markdown",
+  csv: "text/csv",
+  json: "application/json",
+} as const;
+
+/** BookOrbit's export reads at most this many annotations (`findHubAll` default limit). */
+const EXPORT_ROW_LIMIT = 5000;
+
+const EXPORT_HINT =
+  "The export is longer than this tool returns: narrow it with bookId, status, dateFrom/dateTo, colors, styles, origins, chapter, search, hasNote or needsReview.";
 
 /** Copy the keys whose value is not `undefined` (send only what the caller gave). */
 function defined<T extends object>(fields: T): Partial<T> {
@@ -292,5 +308,41 @@ export function registerPersonalAnnotationTools(
           deleted: true,
         });
       }, `check whether bookmark ${bookmarkId} is still listed by get_bookmarks (bookId ${bookId})`),
+  );
+
+  // ---- 4.4 export ----
+
+  server.registerTool(
+    "export_annotations",
+    {
+      title: "Export annotations",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "Export the configured user's highlights and notes as Markdown, CSV or JSON text (GET /annotations/export), library-wide or narrowed with list_annotations' filters (book, text, chapter, colour, style, origin, date, note, review, active/trashed). " +
+        `Rows come book by book in reading order; BookOrbit exports at most ${EXPORT_ROW_LIMIT} annotations. The text is returned as BookOrbit produced it, cut at about 60,000 characters with a note to narrow the filters. Use list_annotations for paged, structured results.`,
+      inputSchema: exportAnnotationsInputShape,
+    },
+    async ({ format, colors, styles, origins, ...filters }) =>
+      guard(async () => {
+        const params = new URLSearchParams({ format });
+        const query = {
+          ...filters,
+          colors: colors?.join(","),
+          styles: styles?.join(","),
+          origins: origins?.join(","),
+        };
+        for (const [key, value] of Object.entries(query))
+          if (value !== undefined) params.set(key, String(value));
+        const res = await client.adminRead(`/annotations/export?${params}`);
+        const contentType = res.headers.get("content-type") ?? "";
+        const text = await res.text();
+        if (!contentType.toLowerCase().startsWith(EXPORT_CONTENT_TYPES[format]))
+          return fail(
+            `BookOrbit answered the ${format} export with content type '${contentType || "none"}' instead of ${EXPORT_CONTENT_TYPES[format]}; nothing usable was returned.`,
+          );
+        if (text === "")
+          return okPersonal({ format, note: "BookOrbit returned an empty export." });
+        return okPersonal(text, { hint: EXPORT_HINT });
+      }),
   );
 }

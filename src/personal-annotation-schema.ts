@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { positiveId } from "./tool-inputs.js";
+import { annotationHubInputShape, positiveId } from "./tool-inputs.js";
 
 /**
  * Fork: input shapes for the annotation and bookmark personal tools
@@ -179,3 +179,44 @@ export const updateBookmarkInputShape = {
 };
 
 export const bookmarkRefInputShape = { bookId, bookmarkId };
+
+// ---- 4.4 export ----
+
+/** `AnnotationExportQueryDto.format` (dto/annotation-hub.dto.ts). */
+export const ANNOTATION_EXPORT_FORMATS = ["md", "csv", "json"] as const;
+
+/**
+ * `AnnotationExportQueryDto`: `format` plus the `AnnotationHubQueryDto` filters
+ * the export applies (the hub service's buildFilters). Paging and sort fields
+ * are accepted by the DTO but ignored by the export, so they are not offered.
+ * Filter shapes are list_annotations' own (tool-inputs.ts).
+ */
+export const exportAnnotationsInputShape = {
+  format: z
+    .enum(ANNOTATION_EXPORT_FORMATS)
+    .default("md")
+    .describe("md (Markdown, grouped by book), csv or json. Default md."),
+  bookId: annotationHubInputShape.bookId.describe(
+    "Only this book's annotations (book ID from list_annotations or list_annotated_books).",
+  ),
+  search: annotationHubInputShape.search.describe("Text/note search (max 200 chars)."),
+  chapter: annotationHubInputShape.chapter.describe("Chapter title (max 500 chars)."),
+  colors: annotationHubInputShape.colors.describe("Colour values; sent comma-separated."),
+  styles: annotationHubInputShape.styles.describe("Styles; sent comma-separated."),
+  origins: annotationHubInputShape.origins.describe(
+    "Origins (web, koreader, kobo); sent comma-separated.",
+  ),
+  dateFrom: annotationHubInputShape.dateFrom.describe(
+    "Earliest highlight date or date-time (ISO).",
+  ),
+  dateTo: annotationHubInputShape.dateTo.describe(
+    "Latest highlight date or date-time (ISO).",
+  ),
+  hasNote: annotationHubInputShape.hasNote.describe(
+    "true: only annotations with a note.",
+  ),
+  needsReview: annotationHubInputShape.needsReview.describe(
+    "true: only annotations BookOrbit flags as needing review.",
+  ),
+  status: annotationHubInputShape.status.describe("active (default) or trashed."),
+};
