@@ -287,6 +287,8 @@ for (const path of [
   "/books/../api-keys",
   "https://evil.example/x",
   "//evil.example/x",
+  "/./auth/sessions",
+  "/books/./1",
   "/books\\1",
   "/books/1?x=1",
   "/books/1#frag",

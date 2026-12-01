@@ -185,6 +185,28 @@ test("checkPath refuses unsafe path syntax", () => {
   }
 });
 
+test("checkPath refuses a lone '.' segment, which fetch would remove before sending", () => {
+  for (const path of ["/./auth/sessions", "/.", "/books/./42", "/books/.", "/books/./"]) {
+    const check = refused(checkPath("GET", path));
+    assert.equal(check.reason, "unsafe-path", path);
+    assert.match(check.message, /'\.' segment/, path);
+  }
+  assert.equal(checkPath("GET", "/files/.hidden").ok, true);
+});
+
+test("an allowed path is sent exactly as checked", () => {
+  for (const raw of [
+    "/books/42",
+    "/files/.hidden",
+    "/epub/42/file/OEBPS/ch1.xhtml",
+    "/does-not-exist/9",
+    "/api/v1/libraries/2/",
+  ]) {
+    const check = allowed(checkPath("GET", raw));
+    assert.equal(new URL(check.path, "https://x.invalid").pathname, check.path, raw);
+  }
+});
+
 test("checkPath refuses /auth routes except GET /auth/me", () => {
   for (const [method, path] of [
     ["POST", "/auth/logout"],

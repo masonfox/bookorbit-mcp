@@ -221,6 +221,8 @@ function unsafeSyntax(path: string): string | undefined {
   if (path.includes("\\")) return "the path contains a backslash";
   if (path.includes("..")) return "the path contains '..'";
   if (path.includes("//")) return "the path contains '//'";
+  // fetch's URL parser drops `.` segments, so `/./auth/sessions` would be sent as `/auth/sessions`.
+  if (path.split("/").includes(".")) return "the path contains a '.' segment";
   if (path.includes("?")) return "the path contains an embedded query ('?')";
   if (path.includes("#")) return "the path contains a fragment ('#')";
   if (/%(2e|2f|5c|3f|23)/i.test(path)) {
@@ -259,8 +261,8 @@ function forbiddenHint(route: RouteEntry): string {
 /**
  * Applies the escape-hatch policy (design decision 9) to `method` + `path`, in order:
  * 1. normalize (trim, strip `/api/v1`, strip a trailing slash);
- * 2. refuse unsafe syntax: `..`, a URL scheme, `//`, `\`, `?`, `#`, percent-encoded separators,
- *    whitespace, or a path that does not start with `/`;
+ * 2. refuse unsafe syntax: `..`, a lone `.` segment, a URL scheme, `//`, `\`, `?`, `#`,
+ *    percent-encoded separators, whitespace, or a path that does not start with `/`;
  * 3. refuse `/auth` and `/auth/...` except `GET /auth/me`;
  * 4. refuse when any matching catalog entry for the method is `apiKeyForbidden`;
  * 5. with `readOnly`, refuse methods other than GET, and POST unless the route is `readKeySafe`;

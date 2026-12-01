@@ -60,6 +60,35 @@ The repository SHALL include a route catalog generated from BookOrbit v3.10.0's 
 - **WHEN** called with `method: "GET"` and a body
 - **THEN** the tool refuses without sending
 
+### Requirement: Refused routes
+
+Both request tools MUST refuse, before sending, any path that matches a catalog entry with `apiKeyForbidden`, including App Attest routes; any `/auth` path except `GET /auth/me`; and any path containing `..`, a lone `.` segment, a URL scheme, `//`, a backslash, a fragment or an embedded query. Each refusal gives a hint.
+
+#### Scenario: Jobs refused
+
+- **WHEN** `api_get` is called for `/jobs`
+- **THEN** the tool refuses and says the route refuses API keys and progress is visible in BookOrbit's Jobs page
+
+#### Scenario: Auth refused
+
+- **WHEN** `api_write` is called for `POST /auth/logout`
+- **THEN** the tool refuses
+
+#### Scenario: auth/me allowed
+
+- **WHEN** `api_get` is called for `/auth/me`
+- **THEN** the request is sent
+
+#### Scenario: Traversal refused
+
+- **WHEN** the path is `/books/../api-keys` or `https://evil.example/x`
+- **THEN** the tool refuses without sending
+
+#### Scenario: Dot segment refused
+
+- **WHEN** the path is `/./auth/sessions`, `/books/./42` or `/books/.`, which the URL parser would send without the `.` segment
+- **THEN** the tool refuses without sending
+
 ### Requirement: Uncatalogued paths
 
 A path that matches no catalog entry (concrete segments matched against `:param` segments, and a trailing `*` segment matched against one or more remaining segments) SHALL still be sent, if no refusal applies. The result MUST include a warning that the route was not found in the v3.10.0 catalog.
