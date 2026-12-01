@@ -134,3 +134,17 @@ export const reorderCollectionsInputShape = {
       "Collections you own, each with its new displayOrder; IDs must be unique. Collections you leave out keep their current displayOrder.",
     ),
 };
+
+/** The MCP's own cap (CollectionBooksDto has none); duplicates are dropped before sending. */
+export const MAX_MEMBERSHIP_BOOK_IDS = 50;
+
+/** CollectionBooksDto (BulkSelectionDto): explicit `bookIds`, ints >= 1; `query` is never sent. */
+export const collectionMembershipInputShape = {
+  bookIds: z
+    .array(z.number().int().positive())
+    .min(1)
+    .max(MAX_MEMBERSHIP_BOOK_IDS)
+    .describe(
+      `Book IDs (from search_books, search_library or query_books), 1-${MAX_MEMBERSHIP_BOOK_IDS}; duplicates are dropped.`,
+    ),
+};

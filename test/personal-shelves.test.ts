@@ -404,3 +404,56 @@ test("reorder_collections: 504 is unconfirmed, 403 is a plain refusal", async ()
   assert.match(refused.text, /Cannot reorder/);
   assert.doesNotMatch(refused.text, /Outcome unconfirmed|not atomic/);
 });
+
+// ---- 6.4 get_collection_membership ----
+
+const MEMBERSHIP = [
+  { id: 7, userId: 1, name: "Shelf", bookCount: 5, memberCount: 2 },
+  { id: 8, userId: 1, name: "Other", bookCount: 3, memberCount: 0 },
+];
+
+test("get_collection_membership is a read-only tool that names the read-key refusal", () => {
+  const h = personalTools(() => json([]));
+  const cfg = h.configs.get("get_collection_membership")!;
+  assert.deepEqual(cfg.annotations, PERSONAL_READ_ANNOTATIONS);
+  assert.equal(cfg.annotations!.readOnlyHint, true);
+  assert.equal(cfg.annotations!.openWorldHint, false);
+  assert.doesNotMatch(cfg.description!, /^WRITE:/);
+  assert.match(cfg.description!, /POST \/collections\/membership/);
+  assert.match(cfg.description!, /API_KEY_READ_ONLY/);
+});
+
+test("get_collection_membership POSTs { bookIds } de-duplicated and returns the rows", async () => {
+  const h = personalTools(() => json(MEMBERSHIP, 201));
+  const { result, data } = await h.call("get_collection_membership", {
+    bookIds: [1, 2, 1],
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/collections/membership");
+  assert.deepEqual(h.requests[0].body, { bookIds: [1, 2] });
+  assert.deepEqual(data, { bookIds: [1, 2], collections: MEMBERSHIP });
+});
+
+test("get_collection_membership refuses 0 or 51 IDs and non-positive IDs before sending", async () => {
+  const h = personalTools(() => json(MEMBERSHIP));
+  for (const bookIds of [[], Array.from({ length: 51 }, (_, i) => i + 1), [0], [1.5]])
+    await assert.rejects(h.call("get_collection_membership", { bookIds }));
+  assert.equal(h.requests.length, 0);
+});
+
+test("get_collection_membership is not retried on 504 and reports a read-only key", async () => {
+  const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
+  const { result } = await h.call("get_collection_membership", { bookIds: [1] });
+  assert.equal(result.isError, true);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() =>
+    json({ message: "This API key is read-only", errorCode: "API_KEY_READ_ONLY" }, 403),
+  );
+  const refused = await r.call("get_collection_membership", { bookIds: [1] });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.text, /read-only/i);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+});
