@@ -95,7 +95,7 @@ test("api_get sends an uncatalogued path with the not-in-catalog warning", async
   assert.deepEqual(paths(h), ["GET /does-not-exist"]);
   assert.match(
     String((data as Record<string, unknown>).warning),
-    /not found in the BookOrbit v3\.10\.0 route catalog/,
+    /not found in the BookOrbit v3.11.0 route catalog/,
   );
 });
 
@@ -105,7 +105,7 @@ test("api_get keeps the warning when an uncatalogued path fails", async () => {
   assert.equal(result.isError, true);
   assert.equal(h.requests.length, 1);
   assert.match(text, /404/);
-  assert.match(text, /Warning: .*not found in the BookOrbit v3\.10\.0 route catalog/);
+  assert.match(text, /Warning: .*not found in the BookOrbit v3.11.0 route catalog/);
 });
 
 test("api_get sends a bodiless POST to a read-safe route", async () => {
@@ -280,7 +280,7 @@ test("api_write sends an uncatalogued path with the warning", async () => {
   assert.equal(h.requests.length, 1);
   assert.match(
     String((data as Record<string, unknown>).warning),
-    /not found in the BookOrbit v3\.10\.0 route catalog/,
+    /not found in the BookOrbit v3.11.0 route catalog/,
   );
 });
 
