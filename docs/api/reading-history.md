@@ -1,6 +1,6 @@
 # Reading history
 
-The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every `GET` route below; the `DELETE` route needs a write key or password login. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
+The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every `GET` route below; the `DELETE` route needs any authenticated session (password login or static session token) or a write-access API key; read keys cannot call it. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
 
 These tools replace the removed `get_reading_activity` where possible: see [reading activity](reading-activity.md) for the App-Attest-guarded routes that have no replacement.
 
@@ -103,7 +103,7 @@ MCP tool: `get_reading_history_marks(attemptId)`. A bounded preview: at most 3 h
 
 ## `DELETE /api/v1/reading-history/{attemptId}`
 
-MCP tool: `delete_reading_history_entry(attemptId)` (`WRITE:`, BookOrbit v3.11+). Verified against the v3.11.0 `ReadingHistoryController.remove` and `softDeleteRemovedBookRead`. There is no permission decorator, but it is a write: a read API key is refused (`readKeySafe: false` in the route catalog), so it needs a write key or password login.
+MCP tool: `delete_reading_history_entry(attemptId)` (`WRITE:`, BookOrbit v3.11+). Verified against the v3.11.0 `ReadingHistoryController.remove` and `softDeleteRemovedBookRead`. There is no permission decorator, but it is a write: a read API key is refused (`readKeySafe: false` in the route catalog), so it needs any authenticated session (password login or static session token) or a write-access API key; read keys cannot call it.
 
 - **What it removes:** one finished read, by soft delete (`deletedAt` is set). It matches only when the attempt id is the caller's own, its `bookId` is null (the book was deleted), its `outcome` is set (finished), it is not already removed, and it is in a visible library.
 - **Response:** `204 No Content`. The MCP returns `{ httpStatus, attemptId, removed: true }` only for a 204. Another successful (2xx) status, including a redirect followed to a 200 page, is reported as unconfirmed, with the same `get_reading_history` note as a 5xx, and is never resent. A 4xx is an ordinary tool error (a 404 carries the hint below); 5xx responses and timeouts are unconfirmed as described under **Never retried**.
