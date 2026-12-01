@@ -74,6 +74,37 @@ Each `BookRequestItem` is shaped to: `requestId`, `title`, `subtitle`, `authors`
 
 `status`, `statusReason`, `failureCode` and `mediaKind` are validated as **open strings**, so values added upstream parse instead of failing the call. v3.10 holds an imported ebook for review as another edition when its embedded ISBN differs and its year is at least 3 years earlier; the reason `edition_mismatch` appears only on the review endpoints (not used here), and the list and detail show the request as `needs_review`. The `status` input filter is the closed v3.10 enum: `pending`, `approved`, `rejected`, `cancelled`, `searching`, `grabbed`, `downloading`, `importing`, `needs_review`, `available`, `failed`.
 
+## Self-service writes (fork)
+
+Fork personal tools, registered in every configuration (`src/personal-request-tools.ts`). Verified against the v3.10.0 [request controller](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book-request/book-request.controller.ts), [service](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book-request/book-request.service.ts), the [bulk](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book-request/dto/bulk-book-requests.dto.ts), [language](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book-request/dto/update-book-request-language.dto.ts) and [remove-download](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book-request/dto/remove-download.dto.ts) DTOs, and [language codes](https://github.com/bookorbit/bookorbit/blob/v3.10.0/packages/types/src/language.ts). Every route is under the class-level `book_request_access` permission; none is App-Attest-guarded or interactive-only, so API keys with write access may call them. Each write is labelled `WRITE:`, sent once and never retried: a 5xx, timeout or lost connection is reported as an unconfirmed outcome naming `list_my_book_requests` / `get_book_request`, and a 4xx as BookOrbit's refusal.
+
+### `manage_book_requests(action, requestIds)`
+
+`POST /api/v1/book-requests/{cancel|dismiss|restore|leave}` with `{ ids }`. `ids` is 1–100 positive integers (`BOOK_REQUEST_BULK_LIMIT`); the MCP drops duplicates before sending (BookOrbit does too).
+
+| Action    | Per request                                                                                                                                                                                                                                                                 |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cancel`  | Requester or manager only; status must be `pending`, `approved`, `searching`, `grabbed`, `downloading`, `importing`, `needs_review` or `failed`. The active download is detached; its files are deleted only where the download client always deletes data with a transfer. |
+| `dismiss` | Hides a settled request (`rejected`, `cancelled`, `available`, `failed`) from the caller's own list only.                                                                                                                                                                   |
+| `restore` | Un-hides a dismissed request for the caller.                                                                                                                                                                                                                                |
+| `leave`   | Stops following a request somebody else made. Refused for your own request (cancel or dismiss it) and while you are fulfilling it.                                                                                                                                          |
+
+The action is **not atomic**: BookOrbit applies each ID in turn, rolls nothing back, and answers `BookRequestBulkResult` `{ updated: BookRequestItem[], failed: [{ id, title, reason, errorCode, errorMeta }], removed?: number[] }` (`removed` only for `leave`). The MCP returns `updatedIds`, `removedIds` (when present), `failedIds`, `updated` (`requestId`, `title`, `status`, `dismissed`) and `failed` (`requestId`, `title`, `reason`, `errorCode`). An answer without both lists is passed through with a note. Annotations are destructive (the most cautious preset across the four actions).
+
+### `set_book_request_language(requestId, language)`
+
+`POST /api/v1/book-requests/{id}/language` with `{ language }`: one of the 64 two-letter `REQUEST_LANGUAGE_CODES`, or `null` to accept any language. The MCP rejects other values before sending. BookOrbit refuses with 400 once the request is `available`, and with 403 unless the caller is the requester or a manager. The answer is a `BookRequestItem`, shaped to `requestId`, `title`, `status`, `statusReason`, `language` and `download` (`{ downloadId, status, progressPercent }` or null).
+
+### `cancel_book_request_download(requestId, downloadId)`
+
+`POST /api/v1/book-requests/{id}/downloads/{downloadId}/cancel` with no body. `RemoveDownloadDto.deleteFiles` is optional and defaults to false; the MCP never sends it, so the downloaded files stay. Only an active attempt (`queued`, `downloading`) can be cancelled (400 otherwise; 404 when the attempt belongs to another request). The request goes back to `approved` with its subscribers and approval intact; the answer is shaped like `set_book_request_language`'s.
+
+`downloadId` is the attempt's `id` in BookOrbit's `download` object. `get_book_request` currently drops it from its `download` summary.
+
+### `get_book_request_sources()`
+
+`GET /api/v1/book-requests/source-status` → `{ configured, enabled }` indexer counts (`BookRequestSourceStatus`), returned as `sources`. Also allowed with `manage_app_settings`. `enabled: 0` means automatic searching cannot find releases, so a queued request with no source would look the same as one waiting its turn; the MCP adds a note in that case. Read-only.
+
 ## Permissions and verification
 
 Requests require `book_request_access`; server-side library, approval and request limits remain authoritative. Search and lookup can be checked live. Submission is tested against synthetic API fixtures through the actual MCP transport; live smoke scripts never create requests.

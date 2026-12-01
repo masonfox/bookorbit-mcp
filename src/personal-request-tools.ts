@@ -1,11 +1,290 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { BookOrbitClient } from "./bookorbit-client.js";
+import { z } from "zod";
+import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
+import { guard } from "./tool-utils.js";
+import {
+  PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_READ_ANNOTATIONS,
+  okPersonal,
+  personalWriteGuard,
+} from "./personal-tools.js";
 
-/** Fork: personal tools for book-request self-service (P2.1) and request source status (tasks 3.1-3.3 of close-api-gaps). */
+/**
+ * Fork: personal tools for book-request self-service (P2.1) and request
+ * source status (tasks 3.1-3.3 of close-api-gaps). Routes audited against
+ * BookOrbit v3.10.0 `server/src/modules/book-request/book-request.controller.ts`
+ * and `book-request.service.ts`. Every route here needs `book_request_access`
+ * (controller-level `@RequirePermission`); none is `@RequireAppAttest` or
+ * interactive-only.
+ */
+
+// ---- input shapes ----
+
+/** `BOOK_REQUEST_BULK_LIMIT` in BookOrbit v3.10.0 `packages/types/src/book-request.ts`. */
+export const BOOK_REQUEST_BULK_LIMIT = 100;
+
+/** The bulk self-service actions: `POST /book-requests/{action}` with `BulkBookRequestsDto`. */
+export const BOOK_REQUEST_BULK_ACTIONS = [
+  "cancel",
+  "dismiss",
+  "restore",
+  "leave",
+] as const;
+export type BookRequestBulkAction = (typeof BOOK_REQUEST_BULK_ACTIONS)[number];
+
+const requestId = z
+  .number()
+  .int()
+  .positive()
+  .describe("A book request ID from list_my_book_requests or request_book.");
+
+/** `BulkBookRequestsDto.ids`: non-empty, at most BOOK_REQUEST_BULK_LIMIT, integers >= 1. */
+export const manageBookRequestsInputShape = {
+  action: z
+    .enum(BOOK_REQUEST_BULK_ACTIONS)
+    .describe(
+      "cancel: withdraw requests that are pending, approved, searching, grabbed, downloading, importing, needs_review or failed. dismiss: hide settled requests (rejected, cancelled, available, failed) from your own list. restore: un-hide dismissed requests. leave: stop following a request somebody else made.",
+    ),
+  requestIds: z
+    .array(requestId)
+    .min(1)
+    .max(BOOK_REQUEST_BULK_LIMIT)
+    .describe(
+      `1-${BOOK_REQUEST_BULK_LIMIT} request IDs from list_my_book_requests; duplicates are dropped before sending.`,
+    ),
+};
+
+/**
+ * `REQUEST_LANGUAGE_CODES` in BookOrbit v3.10.0 `packages/types/src/language.ts`:
+ * the two-letter values of `ISO_639_2_TO_1` plus `SELF_TRUNCATING_CODES`,
+ * de-duplicated and sorted (64 codes). `UpdateBookRequestLanguageDto` checks
+ * `@IsIn` against it, and null clears the language.
+ */
+export const REQUEST_LANGUAGE_CODES = [
+  "af", "ar", "bg", "bn", "bo", "bs", "ca", "cs", "cy", "da", "de", "el", "en",
+  "eo", "es", "et", "eu", "fa", "fi", "fr", "ga", "gl", "he", "hi", "hr", "hu",
+  "hy", "id", "is", "it", "ja", "ka", "ko", "la", "lb", "lt", "lv", "mi", "mk",
+  "ms", "mt", "my", "nb", "nl", "nn", "no", "pl", "pt", "ro", "ru", "sk", "sl",
+  "sq", "sr", "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh",
+] as const; // prettier-ignore
+
+/** `UpdateBookRequestLanguageDto` (only `language`) plus the route's `:id`. */
+export const setBookRequestLanguageInputShape = {
+  requestId,
+  language: z
+    .enum(REQUEST_LANGUAGE_CODES)
+    .nullable()
+    .describe(
+      "Two-letter language code releases must match (e.g. en, de, es), or null to accept any language.",
+    ),
+};
+
+/** The route's `:id` and `:downloadId`; `RemoveDownloadDto.deleteFiles` is never sent. */
+export const cancelBookRequestDownloadInputShape = {
+  requestId,
+  downloadId: z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      "The active download attempt's ID: `download.id` on BookOrbit's GET /book-requests/{id} answer.",
+    ),
+};
+
+// ---- output shaping ----
+
+type BulkFailure = {
+  id?: unknown;
+  title?: unknown;
+  reason?: unknown;
+  errorCode?: unknown;
+};
+type BulkItem = { id?: unknown; title?: unknown; status?: unknown; dismissed?: unknown };
+
+/** BookOrbit's `BookRequestBulkResult`, reduced to what a caller needs per ID. */
+function shapeBulkResult(body: unknown): Record<string, unknown> | null {
+  if (typeof body !== "object" || body === null) return null;
+  const b = body as { updated?: unknown; failed?: unknown; removed?: unknown };
+  if (!Array.isArray(b.updated) || !Array.isArray(b.failed)) return null;
+  const updated = (b.updated as BulkItem[]).map((r) => ({
+    requestId: r.id ?? null,
+    title: r.title ?? null,
+    status: r.status ?? null,
+    dismissed: r.dismissed ?? null,
+  }));
+  const failed = (b.failed as BulkFailure[]).map((f) => ({
+    requestId: f.id ?? null,
+    title: f.title ?? null,
+    reason: f.reason ?? null,
+    errorCode: f.errorCode ?? null,
+  }));
+  return {
+    updatedIds: updated.map((u) => u.requestId),
+    ...(Array.isArray(b.removed) ? { removedIds: b.removed } : {}),
+    failedIds: failed.map((f) => f.requestId),
+    updated,
+    failed,
+  };
+}
+
+/** One `BookRequestItem` answer, reduced to the fields these writes change. */
+function shapeRequestItem(body: unknown): Record<string, unknown> | null {
+  if (typeof body !== "object" || body === null || !("id" in body)) return null;
+  const r = body as {
+    id: unknown;
+    title?: unknown;
+    status?: unknown;
+    statusReason?: unknown;
+    language?: unknown;
+    download?: { id?: unknown; status?: unknown; progressPercent?: unknown } | null;
+  };
+  return {
+    requestId: r.id,
+    title: r.title ?? null,
+    status: r.status ?? null,
+    statusReason: r.statusReason ?? null,
+    language: r.language ?? null,
+    download: r.download
+      ? {
+          downloadId: r.download.id ?? null,
+          status: r.download.status ?? null,
+          progressPercent: r.download.progressPercent ?? null,
+        }
+      : null,
+  };
+}
+
+const REQUESTS_CHECK =
+  "list your requests with list_my_book_requests (view hidden for dismissed ones) or read one with get_book_request";
+
 export function registerPersonalRequestTools(
   server: McpServer,
   client: BookOrbitClient,
 ): void {
-  void server;
-  void client;
+  server.registerTool(
+    "manage_book_requests",
+    {
+      title: "Cancel, hide, restore or leave book requests",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        `WRITE: Apply one action to 1-${BOOK_REQUEST_BULK_LIMIT} of your book requests (POST /book-requests/{action} with { ids }). ` +
+        "cancel withdraws requests you made (or may manage) that are still open; where the request's download client always deletes a transfer's data with it, that download's files go too, exactly as cancelling it in BookOrbit would. " +
+        "dismiss hides settled requests from your own list only; restore un-hides them; leave stops following a request somebody else made (not your own: cancel or dismiss that instead). " +
+        "Not atomic: BookOrbit applies each ID in turn and reports every one as updated, removed (leave) or failed with a reason; nothing is rolled back. " +
+        "Needs book_request_access. Never retried automatically.",
+      inputSchema: manageBookRequestsInputShape,
+    },
+    async ({ action, requestIds }) => {
+      const ids = [...new Set(requestIds)];
+      return personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/book-requests/${action}`,
+          "POST",
+          { ids },
+          `the bulk ${action} of book requests`,
+        );
+        const shaped = shapeBulkResult(result.body);
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          action,
+          requestIds: ids,
+          ...(shaped ?? {
+            result: result.body,
+            note: "BookOrbit's answer did not list updated and failed requests; check each request before acting again.",
+          }),
+        });
+      }, REQUESTS_CHECK);
+    },
+  );
+
+  server.registerTool(
+    "set_book_request_language",
+    {
+      title: "Set book request language",
+      annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Change the language one of your book requests asks for (POST /book-requests/{id}/language with { language }). " +
+        "The language is a hard filter on releases: a request asking for the wrong one matches nothing in the right one. null accepts any language. " +
+        "Only BookOrbit's request language codes are accepted; a request that is already available (filed) cannot change language, and you must be its requester or able to manage requests. " +
+        "Needs book_request_access. Never retried automatically.",
+      inputSchema: setBookRequestLanguageInputShape,
+    },
+    async ({ requestId, language }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/book-requests/${requestId}/language`,
+          "POST",
+          { language },
+          "the request language change",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          requestId,
+          language,
+          request: shapeRequestItem(result.body) ?? result.body,
+        });
+      }, `read the request with get_book_request (requestId ${requestId})`),
+  );
+
+  server.registerTool(
+    "cancel_book_request_download",
+    {
+      title: "Cancel a book request download",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Stop one active (queued or downloading) download of a book request and put the request back to approved so another release can be chosen (POST /book-requests/{id}/downloads/{downloadId}/cancel). " +
+        "The request itself, its subscribers and its approval stay; use manage_book_requests to cancel the request. " +
+        "Downloaded files are kept (BookOrbit's default; this tool never asks it to delete them). " +
+        "downloadId is the request's current download attempt: download.id on BookOrbit's GET /book-requests/{id} (get_book_request does not show it yet; set_book_request_language's result does, as download.downloadId). " +
+        "You must be the requester or able to manage requests. Needs book_request_access. Never retried automatically.",
+      inputSchema: cancelBookRequestDownloadInputShape,
+    },
+    async ({ requestId, downloadId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/book-requests/${requestId}/downloads/${downloadId}/cancel`,
+          "POST",
+          undefined,
+          "the download cancellation",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          requestId,
+          downloadId,
+          request: shapeRequestItem(result.body) ?? result.body,
+        });
+      }, `read the request with get_book_request (requestId ${requestId}) to see its status and download`),
+  );
+
+  server.registerTool(
+    "get_book_request_sources",
+    {
+      title: "Book request source status",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "Whether BookOrbit has anywhere to search for requested books (GET /book-requests/source-status): { configured, enabled } counts of indexers. " +
+        "enabled 0 means automation will never find a release, so a queued request with no source looks the same as one waiting its turn. Counts only; the indexer list itself is admin-only. " +
+        "Needs book_request_access (or manage_app_settings).",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => {
+        const body = await readResponseBody(
+          await client.adminRead("/book-requests/source-status"),
+        );
+        const enabled =
+          typeof body === "object" && body !== null
+            ? (body as { enabled?: unknown }).enabled
+            : undefined;
+        return okPersonal({
+          sources: body,
+          ...(enabled === 0
+            ? {
+                note: "No request source is enabled: automatic searching cannot find releases until an admin enables an indexer.",
+              }
+            : {}),
+        });
+      }),
+  );
 }
