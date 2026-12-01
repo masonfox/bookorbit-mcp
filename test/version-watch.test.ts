@@ -10,8 +10,21 @@ import { commitStateFile, compareVersions } from "../scripts/check-bookorbit-ver
 
 const STATE = ".bookorbit-version-watch.json";
 
+// Git variables that redirect the repository or index (set, for example, while a git hook
+// runs). Dropping them keeps every git call below inside the temp repo.
+const REDIRECTING_GIT_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+];
+const GIT_ENV: NodeJS.ProcessEnv = { ...process.env };
+for (const name of REDIRECTING_GIT_VARS) delete GIT_ENV[name];
+
 function git(dir: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd: dir, encoding: "utf8", env: GIT_ENV }).trim();
 }
 
 function tempRepo(t: { after: (fn: () => void) => void }): string {
@@ -41,7 +54,7 @@ test("only the state file is committed; other staged changes stay staged", (t) =
   git(dir, "add", "--", "other.txt", "unrelated.txt");
   writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
 
-  assert.equal(commitStateFile("chore: state", dir), true);
+  assert.equal(commitStateFile("chore: state", dir, GIT_ENV), true);
   assert.equal(commitCount(dir), 2);
   assert.deepEqual(git(dir, "show", "--name-only", "--format=", "HEAD").split("\n"), [
     STATE,
@@ -54,7 +67,7 @@ test("only the state file is committed; other staged changes stay staged", (t) =
 
 test("an unchanged state file makes no commit", (t) => {
   const dir = tempRepo(t);
-  assert.equal(commitStateFile("chore: state", dir), false);
+  assert.equal(commitStateFile("chore: state", dir, GIT_ENV), false);
   assert.equal(commitCount(dir), 1);
 });
 
@@ -64,7 +77,7 @@ test("a failing commit throws instead of being reported as success", (t) => {
     mode: 0o755,
   });
   writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
-  assert.throws(() => commitStateFile("chore: state", dir));
+  assert.throws(() => commitStateFile("chore: state", dir, GIT_ENV));
   assert.equal(commitCount(dir), 1);
 });
 

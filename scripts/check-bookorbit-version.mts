@@ -128,10 +128,15 @@ async function fetchLatestRelease(): Promise<{
  * change to commit; throws on any git failure (hook rejection, index lock, no identity).
  * The pathspec on `git commit` commits just that path, so other staged entries stay staged.
  */
-export function commitStateFile(message: string, repoDir: string = REPO_ROOT): boolean {
-  execFileSync("git", ["add", "--", STATE_FILE_NAME], { cwd: repoDir });
+export function commitStateFile(
+  message: string,
+  repoDir: string = REPO_ROOT,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  execFileSync("git", ["add", "--", STATE_FILE_NAME], { cwd: repoDir, env });
   const diff = spawnSync("git", ["diff", "--cached", "--quiet", "--", STATE_FILE_NAME], {
     cwd: repoDir,
+    env,
   });
   if (diff.error) throw diff.error;
   if (diff.status === 0) return false;
@@ -140,7 +145,10 @@ export function commitStateFile(message: string, repoDir: string = REPO_ROOT): b
       `git diff --cached failed (exit ${diff.status}): ${String(diff.stderr).trim()}`,
     );
   }
-  execFileSync("git", ["commit", "-m", message, "--", STATE_FILE_NAME], { cwd: repoDir });
+  execFileSync("git", ["commit", "-m", message, "--", STATE_FILE_NAME], {
+    cwd: repoDir,
+    env,
+  });
   return true;
 }
 
