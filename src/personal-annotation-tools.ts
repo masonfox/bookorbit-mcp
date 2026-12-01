@@ -10,10 +10,13 @@ import {
 } from "./personal-tools.js";
 import {
   annotationRefInputShape,
+  bookmarkRefInputShape,
   bulkUpdateAnnotationsInputShape,
   createAnnotationInputShape,
+  createBookmarkInputShape,
   purgeAnnotationInputShape,
   updateAnnotationInputShape,
+  updateBookmarkInputShape,
 } from "./personal-annotation-schema.js";
 
 /** Which rows each bulk action touches (annotation.repository.ts bulk* methods, v3.10.0). */
@@ -205,5 +208,89 @@ export function registerPersonalAnnotationTools(
         });
       }, "check the annotations with list_annotations (status 'active' or 'trashed') before repeating the action");
     },
+  );
+
+  // ---- 4.3 bookmarks ----
+
+  server.registerTool(
+    "create_bookmark",
+    {
+      title: "Create a bookmark",
+      annotations: PERSONAL_WRITE_ANNOTATIONS,
+      description:
+        "WRITE: Bookmark a position in one book for the configured user (POST /books/{bookId}/bookmarks) at an EPUB cfi taken from get_bookmarks or get_annotations; MCP section indices are not CFIs. " +
+        "If a live bookmark already exists at that CFI, BookOrbit returns it unchanged (title included) instead of adding another; a deleted one there is brought back with the new title. Never retried automatically.",
+      inputSchema: createBookmarkInputShape,
+    },
+    async ({ bookId, cfi, title, bookFileId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/books/${bookId}/bookmarks`,
+          "POST",
+          defined({ bookFileId, cfi, title }),
+          "the bookmark creation",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          bookId,
+          bookmark: result.body,
+        });
+      }, `look for the bookmark with get_bookmarks (bookId ${bookId})`),
+  );
+
+  server.registerTool(
+    "update_bookmark",
+    {
+      title: "Update a bookmark",
+      annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Rename one of the configured user's bookmarks and/or set its note (PATCH /books/{bookId}/bookmarks/{bookmarkId}). Give at least one of title or note; null or a blank note clears it. Never retried automatically.",
+      inputSchema: updateBookmarkInputShape,
+    },
+    async ({ bookId, bookmarkId, title, note }) => {
+      const body = defined({ title, note });
+      if (Object.keys(body).length === 0)
+        return refuseInput("Give at least one of title or note to change.");
+      return personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/books/${bookId}/bookmarks/${bookmarkId}`,
+          "PATCH",
+          body,
+          "the bookmark update",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          bookId,
+          bookmarkId,
+          bookmark: result.body,
+        });
+      }, `read the bookmark with get_bookmarks (bookId ${bookId}) to see whether the change landed`);
+    },
+  );
+
+  server.registerTool(
+    "delete_bookmark",
+    {
+      title: "Delete a bookmark",
+      annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+      description:
+        "WRITE: Delete one of the configured user's bookmarks (DELETE /books/{bookId}/bookmarks/{bookmarkId}). There is no restore tool; create_bookmark at the same CFI brings it back with a new title. Never retried automatically.",
+      inputSchema: bookmarkRefInputShape,
+    },
+    async ({ bookId, bookmarkId }) =>
+      personalWriteGuard(async () => {
+        const result = await client.adminWrite(
+          `/books/${bookId}/bookmarks/${bookmarkId}`,
+          "DELETE",
+          undefined,
+          "the bookmark deletion",
+        );
+        return okPersonal({
+          httpStatus: result.httpStatus,
+          bookId,
+          bookmarkId,
+          deleted: true,
+        });
+      }, `check whether bookmark ${bookmarkId} is still listed by get_bookmarks (bookId ${bookId})`),
   );
 }

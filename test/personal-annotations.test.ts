@@ -332,3 +332,122 @@ test("bulk_update_annotations on 504 is unconfirmed; a 403 is a plain refusal", 
   assert.equal(refused.result.isError, true);
   assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
 });
+
+// ---- 4.3 bookmarks ----
+
+test("bookmark tools are WRITE tools with matching presets", () => {
+  const h = personalTools(() => json({}));
+  const expected = {
+    create_bookmark: PERSONAL_WRITE_ANNOTATIONS,
+    update_bookmark: PERSONAL_OVERWRITE_ANNOTATIONS,
+    delete_bookmark: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  };
+  for (const [name, preset] of Object.entries(expected)) {
+    const cfg = h.configs.get(name)!;
+    assert.match(cfg.description!, /^WRITE: /, name);
+    assert.deepEqual(cfg.annotations, preset, name);
+  }
+});
+
+test("create_bookmark POSTs cfi, title and an optional bookFileId", async () => {
+  const h = personalTools(() => json({ id: 8, cfi: CFI, title: "Here" }, 201));
+  const { result, data } = await h.call("create_bookmark", {
+    bookId: 5,
+    cfi: CFI,
+    title: "Here",
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/books/5/bookmarks");
+  assert.deepEqual(h.requests[0].body, { cfi: CFI, title: "Here" });
+  assert.deepEqual(data, {
+    httpStatus: 201,
+    bookId: 5,
+    bookmark: { id: 8, cfi: CFI, title: "Here" },
+  });
+  await h.call("create_bookmark", { bookId: 5, cfi: CFI, title: "Here", bookFileId: 3 });
+  assert.deepEqual(h.requests[1].body, { bookFileId: 3, cfi: CFI, title: "Here" });
+  await assert.rejects(h.call("create_bookmark", { bookId: 5, cfi: CFI, title: "" }));
+  await assert.rejects(h.call("create_bookmark", { bookId: 5, cfi: "", title: "T" }));
+  await assert.rejects(
+    h.call("create_bookmark", { bookId: 5, cfi: CFI, title: "t".repeat(501) }),
+  );
+  assert.equal(h.requests.length, 2);
+});
+
+test("create_bookmark on 504 is unconfirmed after one request", async () => {
+  const h = personalTools(unavailable);
+  const { result, text } = await h.call("create_bookmark", {
+    bookId: 5,
+    cfi: CFI,
+    title: "T",
+  });
+  assert.equal(result.isError, true);
+  assert.equal(h.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+  assert.match(text, /get_bookmarks/);
+});
+
+test("update_bookmark PATCHes { title } or a null note", async () => {
+  const h = personalTools(() => json({ id: 8, title: "Renamed" }));
+  const { result } = await h.call("update_bookmark", {
+    bookId: 5,
+    bookmarkId: 8,
+    title: "Renamed",
+  });
+  assert.ok(!result.isError);
+  assert.equal(h.requests[0].method, "PATCH");
+  assert.equal(h.requests[0].path, "/books/5/bookmarks/8");
+  assert.deepEqual(h.requests[0].body, { title: "Renamed" });
+  await h.call("update_bookmark", { bookId: 5, bookmarkId: 8, note: null });
+  assert.deepEqual(h.requests[1].body, { note: null });
+});
+
+test("update_bookmark refuses an empty update and bad fields before sending", async () => {
+  const h = personalTools(() => json({}));
+  const { result, text } = await h.call("update_bookmark", { bookId: 5, bookmarkId: 8 });
+  assert.equal(result.isError, true);
+  assert.match(text, /at least one of title or note/);
+  await assert.rejects(
+    h.call("update_bookmark", { bookId: 5, bookmarkId: 8, title: "   " }),
+  );
+  await assert.rejects(
+    h.call("update_bookmark", { bookId: 5, bookmarkId: 8, note: "n".repeat(4001) }),
+  );
+  assert.equal(h.requests.length, 0);
+});
+
+test("update_bookmark on 504 is unconfirmed", async () => {
+  const h = personalTools(unavailable);
+  const { text } = await h.call("update_bookmark", {
+    bookId: 5,
+    bookmarkId: 8,
+    note: "n",
+  });
+  assert.equal(h.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+});
+
+test("delete_bookmark sends one DELETE; a 404 is a refusal without the unconfirmed note", async () => {
+  const h = personalTools(() => new Response(null, { status: 204 }));
+  const { data } = await h.call("delete_bookmark", { bookId: 5, bookmarkId: 8 });
+  assert.deepEqual(
+    h.requests.map((r) => [r.method, r.path, r.body]),
+    [["DELETE", "/books/5/bookmarks/8", undefined]],
+  );
+  assert.deepEqual(data, { httpStatus: 204, bookId: 5, bookmarkId: 8, deleted: true });
+
+  const g = personalTools(() =>
+    json({ message: "Bookmark 8 not found for book 5" }, 404),
+  );
+  const refused = await g.call("delete_bookmark", { bookId: 5, bookmarkId: 8 });
+  assert.equal(refused.result.isError, true);
+  assert.equal(g.requests.length, 1);
+  assert.match(refused.text, /Bookmark 8 not found/);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+
+  const u = personalTools(unavailable);
+  const { text } = await u.call("delete_bookmark", { bookId: 5, bookmarkId: 8 });
+  assert.equal(u.requests.length, 1);
+  assert.match(text, /Outcome unconfirmed/);
+});

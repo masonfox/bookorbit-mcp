@@ -137,3 +137,45 @@ export const bulkUpdateAnnotationsInputShape = {
   color: color.optional().describe("restyle only: the new colour (1-20 chars)."),
   style: style.optional().describe("restyle only: the new style."),
 };
+
+// ---- 4.3 bookmarks ----
+
+const bookmarkId = positiveId.describe("Bookmark ID (the id field) from get_bookmarks.");
+
+/** `CreateBookmarkDto` (bookmark/dto/create-bookmark.dto.ts). */
+export const createBookmarkInputShape = {
+  bookId,
+  cfi: z
+    .string()
+    .min(1)
+    .max(2000)
+    .describe(
+      "EPUB CFI of the position (max 2000 chars), taken from get_bookmarks or get_annotations. MCP section indices are not CFIs.",
+    ),
+  title: z.string().min(1).max(500).describe("Bookmark title (1-500 chars)."),
+  bookFileId: positiveId
+    .optional()
+    .describe("The book file the CFI belongs to (a file ID from get_book)."),
+};
+
+/** `UpdateBookmarkDto`: title trimmed, non-empty, max 500; note trimmed, max 4000, null or blank clears. */
+export const updateBookmarkInputShape = {
+  bookId,
+  bookmarkId,
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("New title (1-500 chars)."),
+  note: z
+    .string()
+    .trim()
+    .max(4000)
+    .nullable()
+    .optional()
+    .describe("New note (max 4000 chars); null or a blank string clears it."),
+};
+
+export const bookmarkRefInputShape = { bookId, bookmarkId };
