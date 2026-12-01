@@ -408,32 +408,32 @@ test("reorder_collections: 504 is unconfirmed, 403 is a plain refusal", async ()
 // ---- 6.4 get_collection_membership ----
 
 const MEMBERSHIP = [
-  { id: 7, userId: 1, name: "Shelf", bookCount: 5, memberCount: 2 },
-  { id: 8, userId: 1, name: "Other", bookCount: 3, memberCount: 0 },
+  { id: 7, userId: 1, name: "Shelf", isOwner: true, bookCount: 5, memberCount: 2 },
+  { id: 8, userId: 1, name: "Other", isOwner: true, bookCount: 3, memberCount: 0 },
 ];
 
-test("get_collection_membership is a read-only tool that names the read-key refusal", () => {
+test("get_collection_membership is a read-only tool on the read-safe GET", () => {
   const h = personalTools(() => json([]));
   const cfg = h.configs.get("get_collection_membership")!;
   assert.deepEqual(cfg.annotations, PERSONAL_READ_ANNOTATIONS);
   assert.equal(cfg.annotations!.readOnlyHint, true);
   assert.equal(cfg.annotations!.openWorldHint, false);
   assert.doesNotMatch(cfg.description!, /^WRITE:/);
-  assert.match(cfg.description!, /POST \/collections\/membership/);
-  assert.match(cfg.description!, /API_KEY_READ_ONLY/);
+  assert.match(cfg.description!, /GET \/collections\?bookIds=/);
+  assert.doesNotMatch(cfg.description!, /API_KEY_READ_ONLY|POST/);
 });
 
-test("get_collection_membership POSTs { bookIds } de-duplicated and returns the rows", async () => {
-  const h = personalTools(() => json(MEMBERSHIP, 201));
+test("get_collection_membership GETs comma-separated de-duplicated bookIds and returns the rows", async () => {
+  const h = personalTools(() => json(MEMBERSHIP));
   const { result, data } = await h.call("get_collection_membership", {
-    bookIds: [1, 2, 1],
+    bookIds: [1, 2, 1, 30],
   });
   assert.equal(result.isError, undefined);
   assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].method, "POST");
-  assert.equal(h.requests[0].path, "/collections/membership");
-  assert.deepEqual(h.requests[0].body, { bookIds: [1, 2] });
-  assert.deepEqual(data, { bookIds: [1, 2], collections: MEMBERSHIP });
+  assert.equal(h.requests[0].method, "GET");
+  assert.equal(h.requests[0].path, "/collections?bookIds=1,2,30");
+  assert.equal(h.requests[0].body, undefined);
+  assert.deepEqual(data, { bookIds: [1, 2, 30], collections: MEMBERSHIP });
 });
 
 test("get_collection_membership refuses 0 or 51 IDs and non-positive IDs before sending", async () => {
@@ -443,17 +443,16 @@ test("get_collection_membership refuses 0 or 51 IDs and non-positive IDs before 
   assert.equal(h.requests.length, 0);
 });
 
-test("get_collection_membership is not retried on 504 and reports a read-only key", async () => {
+test("get_collection_membership retries a 504 once like any GET and reports errors", async () => {
   const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
-  const { result } = await h.call("get_collection_membership", { bookIds: [1] });
+  const { result, text } = await h.call("get_collection_membership", { bookIds: [1] });
   assert.equal(result.isError, true);
-  assert.equal(h.requests.length, 1);
+  assert.doesNotMatch(text, /Outcome unconfirmed/);
+  assert.equal(h.requests.length, 2);
+  assert.ok(h.requests.every((r) => r.method === "GET"));
 
-  const r = personalTools(() =>
-    json({ message: "This API key is read-only", errorCode: "API_KEY_READ_ONLY" }, 403),
-  );
+  const r = personalTools(() => json({ message: "Bad Request" }, 400));
   const refused = await r.call("get_collection_membership", { bookIds: [1] });
   assert.equal(refused.result.isError, true);
-  assert.match(refused.text, /read-only/i);
-  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+  assert.equal(r.requests.length, 1);
 });

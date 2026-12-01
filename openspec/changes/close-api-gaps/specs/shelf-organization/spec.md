@@ -49,9 +49,9 @@ Lets the configured user read and manage smart-scope definitions (rule, default 
 
 ### Requirement: Collection membership
 
-`get_collection_membership(bookIds)` SHALL send `POST /collections/membership` with 1-50 book IDs and return which of the user's visible collections contain each book. It is a read and MUST use read-only annotations; its description MUST say a read-only API key is refused because BookOrbit does not mark the route read-safe.
+`get_collection_membership(bookIds)` SHALL send `GET /collections?bookIds=<comma-separated IDs>` with 1-50 de-duplicated book IDs and return the user's own collections, each with `memberCount`: how many of the given books (that the user can see) it contains. It is a read and MUST use read-only annotations; because it is a GET, a read-only API key may call it.
 
 #### Scenario: Membership
 
-- **WHEN** called with `bookIds: [1, 2]`
-- **THEN** one POST is sent with `{ bookIds: [1, 2] }` and collections are returned with their membership
+- **WHEN** called with `bookIds: [1, 2, 1]`
+- **THEN** one GET is sent to `/collections?bookIds=1,2` and collections are returned with their `memberCount`

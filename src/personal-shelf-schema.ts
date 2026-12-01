@@ -135,10 +135,10 @@ export const reorderCollectionsInputShape = {
     ),
 };
 
-/** The MCP's own cap (CollectionBooksDto has none); duplicates are dropped before sending. */
+/** The MCP's own cap (upstream has none); duplicates are dropped before sending. */
 export const MAX_MEMBERSHIP_BOOK_IDS = 50;
 
-/** CollectionBooksDto (BulkSelectionDto): explicit `bookIds`, ints >= 1; `query` is never sent. */
+/** `GET /collections?bookIds=`: the controller's parseBookIdsQuery takes comma-separated ints >= 1. */
 export const collectionMembershipInputShape = {
   bookIds: z
     .array(z.number().int().positive())

@@ -253,20 +253,16 @@ export function registerPersonalShelfTools(
       annotations: PERSONAL_READ_ANNOTATIONS,
       description:
         "For 1-50 books, list the collections you own with memberCount: how many of those " +
-        "books are in each (POST /collections/membership; memberCount equal to the number of " +
-        "IDs means all of them). Counts only books you can see; collections other users own " +
-        "are not listed. Read-only, but BookOrbit does not mark the route read-safe, so a " +
-        "read-only API key is refused (403 API_KEY_READ_ONLY). An unknown book ID is 404, a " +
-        "book in a library you cannot reach is 403. Not retried.",
+        "books are in each (GET /collections?bookIds=...; memberCount equal to the number of " +
+        "IDs means all of them). Counts only books you can see, so an unknown or hidden " +
+        "book ID counts as 0 rather than failing; collections other users own are not listed.",
       inputSchema: collectionMembershipInputShape,
     },
     async ({ bookIds }) =>
       guard(async () => {
         const ids = [...new Set(bookIds)];
-        const res = await client.adminRead("/collections/membership", {
-          method: "POST",
-          body: { bookIds: ids },
-        });
+        // The controller's parseBookIdsQuery splits one comma-separated value (a repeated key fails).
+        const res = await client.adminRead(`/collections?bookIds=${ids.join(",")}`);
         return okPersonal({ bookIds: ids, collections: await readResponseBody(res) });
       }),
   );
