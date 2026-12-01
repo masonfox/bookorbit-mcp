@@ -102,7 +102,8 @@ silently goes stale again.
 no audit task; it only updates `lastCheckedAt`/`lastCheckedVersion`.
 
 **Safe detection-only check**: in a scratch copy of the repo (for example a throwaway
-`git worktree`), set `trackedVersion` lower (e.g. `v3.10.0`) and run
+`git worktree`), run `npm ci` there first (a fresh worktree has no `node_modules`, so
+`tsx` is missing), set `trackedVersion` lower (e.g. `v3.10.0`) and run
 `node --import tsx scripts/check-bookorbit-version.mts` **without** `--commit`. Expect
 `"gapAuditNeeded": true` on stdout, then discard the scratch copy. Never commit the lowered
 baseline. Do not run `bookorbit-version-cron.sh` for this: it hardcodes the main Windows
