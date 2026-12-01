@@ -19,8 +19,10 @@ import {
   shapeRelatedBook,
   shapeAnnotation,
   shapeLinkedBook,
-  exactRating, // fork: BookOrbit v3.11
 } from "./tool-utils.js";
+// ---- fork: BookOrbit v3.11 ----
+import { exactRating } from "./tool-utils.js";
+// ---- end fork: BookOrbit v3.11 ----
 import {
   annotationHubInputShape,
   bookAnnotationInputShape,

@@ -3,12 +3,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { BookOrbitClient } from "./bookorbit-client.js";
 import type { ReadingHistoryItem, ReadingProgressEntry } from "./api-schemas.js";
 import { pageInputShape, positiveId } from "./tool-inputs.js";
-import {
-  READ_ONLY_ANNOTATIONS,
-  exactRating, // fork: BookOrbit v3.11
-  guard,
-  ok,
-} from "./tool-utils.js";
+import { READ_ONLY_ANNOTATIONS, guard, ok } from "./tool-utils.js";
+// ---- fork: BookOrbit v3.11 ----
+import { exactRating } from "./tool-utils.js";
+// ---- end fork: BookOrbit v3.11 ----
 
 const periodShape = {
   year: z

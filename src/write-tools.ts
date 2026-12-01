@@ -10,11 +10,13 @@ import {
   collectionBooksInputShape,
   collectionId,
   createCollectionInputShape,
-  deleteReadingHistoryEntryInputShape, // fork: BookOrbit v3.11
   setRatingInputShape,
   setReadStatusInputShape,
   updateCollectionInputShape,
 } from "./write-schema.js";
+// ---- fork: BookOrbit v3.11 ----
+import { deleteReadingHistoryEntryInputShape } from "./write-schema.js";
+// ---- end fork: BookOrbit v3.11 ----
 import { errorText, fail, ok, type ToolResult } from "./tool-utils.js";
 
 /** A write that replaces existing state; repeating it converges. */
