@@ -30,6 +30,15 @@ export const listNotificationsInputShape = {
     .describe(`Notifications per page, 1-${MAX_NOTIFICATIONS_PAGE_SIZE} (default 20).`),
 };
 
+/** `GET /achievements` (catalogue) or `GET /achievements/hints`; neither takes a query DTO. */
+export const achievementsInputShape = {
+  kind: z
+    .enum(["catalogue", "hints"])
+    .describe(
+      "catalogue: every achievement and what you have earned. hints: what to do next to earn more.",
+    ),
+};
+
 async function getJson(client: BookOrbitClient, path: string): Promise<unknown> {
   return readResponseBody(await client.adminRead(path));
 }
@@ -77,5 +86,40 @@ export function registerPersonalReadTools(
           notifications: items ?? list,
         });
       }),
+  );
+
+  server.registerTool(
+    "get_achievements",
+    {
+      title: "Get achievements",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "Your BookOrbit achievements. kind catalogue (GET /achievements): every achievement by category with what you have earned, plus totalEarned and totalAvailable. " +
+        "kind hints (GET /achievements/hints): suggestions for what to do next to earn more (e.g. reading pace toward the next tier). Read-only; claims no celebrations.",
+      inputSchema: achievementsInputShape,
+    },
+    async ({ kind }) =>
+      guard(async () =>
+        okPersonal({
+          kind,
+          achievements: await getJson(
+            client,
+            kind === "hints" ? "/achievements/hints" : "/achievements",
+          ),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "get_browse_counts",
+    {
+      title: "Get browse counts",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "The counts behind BookOrbit's browse tabs for you (GET /browse-counts): authors, series, annotations and genres, limited to what you can see.",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => okPersonal({ counts: await getJson(client, "/browse-counts") })),
   );
 }

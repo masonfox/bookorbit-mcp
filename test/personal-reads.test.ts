@@ -5,7 +5,7 @@ import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the account read tools (close-api-gaps tasks 3.4-3.6). */
 
-const READ_TOOLS = ["list_notifications"];
+const READ_TOOLS = ["list_notifications", "get_achievements", "get_browse_counts"];
 
 test("account read tools are read-only and not labelled WRITE", () => {
   const h = personalTools(() => json({}));
@@ -81,4 +81,44 @@ test("list_notifications reports a missing permission as an error", async () => 
   const { result, text } = await h.call("list_notifications");
   assert.equal(result.isError, true);
   assert.match(text, /notification_access/);
+});
+
+// ---- 3.5 get_achievements, get_browse_counts ----
+
+test("get_achievements reads the catalogue or the hints", async () => {
+  const h = personalTools((path) =>
+    path === "/achievements/hints"
+      ? json({ hints: [{ kind: "reading_pace" }] })
+      : json({ categories: [], totalEarned: 2, totalAvailable: 40 }),
+  );
+  const catalogue = await h.call("get_achievements", { kind: "catalogue" });
+  const hints = await h.call("get_achievements", { kind: "hints" });
+  assert.deepEqual(
+    h.requests.map((r) => `${r.method} ${r.path}`),
+    ["GET /achievements", "GET /achievements/hints"],
+  );
+  assert.deepEqual(catalogue.data, {
+    kind: "catalogue",
+    achievements: { categories: [], totalEarned: 2, totalAvailable: 40 },
+  });
+  assert.deepEqual(hints.data, {
+    kind: "hints",
+    achievements: { hints: [{ kind: "reading_pace" }] },
+  });
+});
+
+test("get_achievements refuses an unknown kind before sending", async () => {
+  const h = personalTools(() => json({}));
+  await assert.rejects(h.call("get_achievements", { kind: "celebrations" }));
+  await assert.rejects(h.call("get_achievements"));
+  assert.equal(h.requests.length, 0);
+});
+
+test("get_browse_counts reads GET /browse-counts once", async () => {
+  const counts = { authors: 4, series: 2, annotations: 9, genres: 3 };
+  const h = personalTools(() => json(counts));
+  const { result, data } = await h.call("get_browse_counts");
+  assert.ok(!result.isError);
+  assert.deepEqual(h.requests, [{ method: "GET", path: "/browse-counts", headers: {} }]);
+  assert.deepEqual(data, { counts });
 });
