@@ -59,11 +59,20 @@ interface CheckResult {
   checkedAt: string;
 }
 
+const VERSION_TAG = /^v?\d+\.\d+\.\d+$/;
+
+/** Throws on anything but a full "vX.Y.Z" tag, so a malformed tag can't compare as NaN. */
+function assertVersionTag(tag: unknown, source: string): asserts tag is string {
+  if (typeof tag !== "string" || !VERSION_TAG.test(tag)) {
+    throw new Error(
+      `${source}: expected a vX.Y.Z version tag, got ${JSON.stringify(tag)}`,
+    );
+  }
+}
+
 function readState(): State {
   const raw = JSON.parse(readFileSync(STATE_FILE, "utf8"));
-  if (typeof raw.trackedVersion !== "string") {
-    throw new Error(`${STATE_FILE}: missing/invalid "trackedVersion"`);
-  }
+  assertVersionTag(raw.trackedVersion, `${STATE_FILE} "trackedVersion"`);
   return raw;
 }
 
@@ -73,6 +82,8 @@ function writeState(state: State): void {
 
 /** Strict semver compare for "vX.Y.Z" tags (BookOrbit's tagging convention). Returns >0 if a>b. */
 function compareVersions(a: string, b: string): number {
+  assertVersionTag(a, "compareVersions");
+  assertVersionTag(b, "compareVersions");
   const parse = (v: string) =>
     v
       .replace(/^v/, "")
@@ -116,6 +127,7 @@ async function main(): Promise<void> {
   const shouldCommit = process.argv.includes("--commit");
   const state = readState();
   const { tag: latestVersion, url: releaseUrl, body } = await fetchLatestRelease();
+  assertVersionTag(latestVersion, "GitHub latest release tag_name");
   const checkedAt = new Date().toISOString();
 
   const gapAuditNeeded = compareVersions(latestVersion, state.trackedVersion) > 0;
