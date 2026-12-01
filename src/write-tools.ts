@@ -10,7 +10,7 @@ import {
   collectionBooksInputShape,
   collectionId,
   createCollectionInputShape,
-  deleteReadingHistoryEntryInputShape,
+  deleteReadingHistoryEntryInputShape, // fork: BookOrbit v3.11
   setRatingInputShape,
   setReadStatusInputShape,
   updateCollectionInputShape,
@@ -145,7 +145,9 @@ export function registerWriteTools(server: McpServer, client: BookOrbitClient): 
             httpStatus: result.httpStatus,
             rating: input.rating,
             bookIds: result.bookIds,
+            // ---- fork: BookOrbit v3.11 ----
             note: "BookOrbit returns no per-book result and silently skips books whose rating is locked; read ratings back with get_book (ratingExact holds half stars).",
+            // ---- end fork: BookOrbit v3.11 ----
           });
         },
         (error) =>

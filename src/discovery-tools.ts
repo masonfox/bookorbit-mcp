@@ -5,7 +5,7 @@ import { queryBooksInputShape } from "./query-schema.js";
 import { pageInputShape, positiveId } from "./tool-inputs.js";
 import {
   READ_ONLY_ANNOTATIONS,
-  exactRating,
+  exactRating, // fork: BookOrbit v3.11
   guard,
   ok,
   shapeBookListItem,
