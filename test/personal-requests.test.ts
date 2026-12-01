@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OUTPUT_CAP,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
 } from "../src/personal-common.js";
@@ -160,6 +161,39 @@ test("manage_book_requests on 403 is a refusal without the unconfirmed note", as
   assert.equal(result.isError, true);
   assert.equal(h.requests.length, 1);
   assert.doesNotMatch(text, /Outcome unconfirmed/);
+});
+
+test("manage_book_requests keeps every failed reason when 100 long titles exceed the cap", async () => {
+  const ids = Array.from({ length: 100 }, (_, i) => i + 1);
+  const h = personalTools(() =>
+    json({
+      updated: [],
+      failed: ids.map((id) => ({
+        id,
+        title: `Synthetic title ${id} `.padEnd(500, "x"),
+        reason: `Synthetic reason for request ${id}`,
+        errorCode: "BOOK_REQUEST_NOT_CANCELLABLE",
+      })),
+    }),
+  );
+  const { result, text, data } = await h.call("manage_book_requests", {
+    action: "cancel",
+    requestIds: ids,
+  });
+  assert.ok(!result.isError);
+  assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length} characters`);
+  assert.doesNotMatch(text, /output truncated/);
+  const out = data as {
+    failed: Array<{ requestId: number; reason: string; title?: string }>;
+    note: string;
+  };
+  assert.equal(out.failed.length, 100);
+  for (const id of ids) {
+    const entry = out.failed.find((f) => f.requestId === id);
+    assert.equal(entry?.reason, `Synthetic reason for request ${id}`);
+    assert.equal(entry?.title, undefined);
+  }
+  assert.match(out.note, /Titles .* omitted/);
 });
 
 // ---- 3.2 set_book_request_language, cancel_book_request_download ----

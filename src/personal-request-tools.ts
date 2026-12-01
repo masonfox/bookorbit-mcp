@@ -9,6 +9,7 @@ import { errorText, fail, guard } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_OUTPUT_CAP,
   PERSONAL_READ_ANNOTATIONS,
   okPersonal,
   personalWriteGuard,
@@ -161,6 +162,30 @@ function shapeBulkResult(body: unknown): Record<string, unknown> | null {
   };
 }
 
+/**
+ * The bulk answer as text within `PERSONAL_OUTPUT_CAP`, keeping every per-ID
+ * outcome (ID, status and failure reason) whole. When the full answer is too
+ * long, the optional titles and the ID lists that repeat `updated`/`failed`
+ * are dropped first, with a note, then indentation; only then does the usual
+ * cap apply.
+ */
+function fitBulkOutput(full: Record<string, unknown>): string {
+  const fullText = JSON.stringify(full, null, 2);
+  if (fullText.length <= PERSONAL_OUTPUT_CAP) return fullText;
+  const dropTitle = (items: unknown) =>
+    (items as Array<Record<string, unknown>>).map(({ title: _title, ...rest }) => rest);
+  const compact = {
+    httpStatus: full.httpStatus,
+    action: full.action,
+    ...(full.removedIds !== undefined ? { removedIds: full.removedIds } : {}),
+    updated: dropTitle(full.updated),
+    failed: dropTitle(full.failed),
+    note: "Titles and the repeated ID lists were omitted to keep every per-ID outcome within the output limit; read a request with get_book_request for its title.",
+  };
+  const pretty = JSON.stringify(compact, null, 2);
+  return pretty.length <= PERSONAL_OUTPUT_CAP ? pretty : JSON.stringify(compact);
+}
+
 /** One `BookRequestItem` answer, reduced to the fields these writes change. */
 function shapeRequestItem(body: unknown): Record<string, unknown> | null {
   if (typeof body !== "object" || body === null || !("id" in body)) return null;
@@ -218,15 +243,22 @@ export function registerPersonalRequestTools(
           `the bulk ${action} of book requests`,
         );
         const shaped = shapeBulkResult(result.body);
-        return okPersonal({
-          httpStatus: result.httpStatus,
-          action,
-          requestIds: ids,
-          ...(shaped ?? {
+        if (!shaped)
+          return okPersonal({
+            httpStatus: result.httpStatus,
+            action,
+            requestIds: ids,
             result: result.body,
             note: "BookOrbit's answer did not list updated and failed requests; check each request before acting again.",
+          });
+        return okPersonal(
+          fitBulkOutput({
+            httpStatus: result.httpStatus,
+            action,
+            requestIds: ids,
+            ...shaped,
           }),
-        });
+        );
       }, REQUESTS_CHECK);
     },
   );
