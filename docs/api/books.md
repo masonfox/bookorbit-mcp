@@ -158,6 +158,18 @@ Each entry of `files` (`BookFileDto`):
 
 ---
 
+### `PATCH /api/v1/books/{id}/personal-note`
+
+MCP tool: `set_personal_note(bookId, note)`. It is a fork default-mode personal tool, labelled `WRITE:`, sent once and never retried. A 5xx or timeout is reported as unconfirmed, with a pointer to `get_book`.
+
+- **Body:** `UpdatePersonalNoteDto` `{ note?: string | null }`, at most 10,000 characters. BookOrbit trims the note, and `null` or a blank string clears it. A body without `note` leaves the note unchanged, so the MCP always sends `note` and needs a string or `null`. It refuses anything over 10,000 characters before sending.
+- **Access:** BookOrbit checks access to the book, and needs no permission and no App Attest. Because the route isn't a GET, a read-only API key gets 403 `API_KEY_READ_ONLY`.
+- **Response:** the full book detail (`BookDetailDto`, as from `GET /books/{id}`). The MCP returns only `{ httpStatus, bookId, personalNote, personalNoteUpdatedAt }`; `get_book` shows `personalNote`.
+
+Verified against the v3.10.0 [controller](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book/book.controller.ts) (`updatePersonalNote`), [DTO](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book/dto/update-personal-note.dto.ts) and `UserBookNoteService.normalizeNote`.
+
+---
+
 ### `GET /api/v1/books/{id}/progress`
 
 **Purpose:** The caller's reading progress for a book, **one entry per file** that has progress
