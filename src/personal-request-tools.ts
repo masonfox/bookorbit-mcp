@@ -1,9 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { BookOrbitClient } from "./bookorbit-client.js";
+import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
+import { guard } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_READ_ANNOTATIONS,
   okPersonal,
   personalWriteGuard,
 } from "./personal-tools.js";
@@ -253,5 +255,36 @@ export function registerPersonalRequestTools(
           request: shapeRequestItem(result.body) ?? result.body,
         });
       }, `read the request with get_book_request (requestId ${requestId}) to see its status and download`),
+  );
+
+  server.registerTool(
+    "get_book_request_sources",
+    {
+      title: "Book request source status",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "Whether BookOrbit has anywhere to search for requested books (GET /book-requests/source-status): { configured, enabled } counts of indexers. " +
+        "enabled 0 means automation will never find a release, so a queued request with no source looks the same as one waiting its turn. Counts only; the indexer list itself is admin-only. " +
+        "Needs book_request_access (or manage_app_settings).",
+      inputSchema: {},
+    },
+    async () =>
+      guard(async () => {
+        const body = await readResponseBody(
+          await client.adminRead("/book-requests/source-status"),
+        );
+        const enabled =
+          typeof body === "object" && body !== null
+            ? (body as { enabled?: unknown }).enabled
+            : undefined;
+        return okPersonal({
+          sources: body,
+          ...(enabled === 0
+            ? {
+                note: "No request source is enabled: automatic searching cannot find releases until an admin enables an indexer.",
+              }
+            : {}),
+        });
+      }),
   );
 }

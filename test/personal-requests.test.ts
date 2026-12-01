@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
+  PERSONAL_READ_ANNOTATIONS,
 } from "../src/personal-tools.js";
 import {
   BOOK_REQUEST_BULK_LIMIT,
@@ -276,4 +277,35 @@ test("cancel_book_request_download refuses bad IDs before sending and reports 40
   });
   assert.equal(lost.requests.length, 1);
   assert.match(r2.text, /Outcome unconfirmed/);
+});
+
+// ---- 3.3 get_book_request_sources ----
+
+test("get_book_request_sources is a read-only GET returning the counts", async () => {
+  const h = personalTools(() => json({ configured: 2, enabled: 1 }));
+  const cfg = h.configs.get("get_book_request_sources")!;
+  assert.doesNotMatch(cfg.description!, /^WRITE:/);
+  assert.match(cfg.description!, /GET \/book-requests\/source-status/);
+  assert.deepEqual(cfg.annotations, PERSONAL_READ_ANNOTATIONS);
+  assert.equal(cfg.annotations!.readOnlyHint, true);
+  assert.equal(cfg.annotations!.openWorldHint, false);
+  const { result, data } = await h.call("get_book_request_sources");
+  assert.ok(!result.isError);
+  assert.deepEqual(h.requests, [
+    { method: "GET", path: "/book-requests/source-status", headers: {} },
+  ]);
+  assert.deepEqual(data, { sources: { configured: 2, enabled: 1 } });
+});
+
+test("get_book_request_sources notes when no source is enabled", async () => {
+  const h = personalTools(() => json({ configured: 1, enabled: 0 }));
+  const { data } = await h.call("get_book_request_sources");
+  assert.match((data as { note: string }).note, /No request source is enabled/);
+});
+
+test("get_book_request_sources reports a 403 as an error", async () => {
+  const h = personalTools(() => json({ message: "Forbidden" }, 403));
+  const { result, text } = await h.call("get_book_request_sources");
+  assert.equal(result.isError, true);
+  assert.match(text, /403|Forbidden/);
 });
