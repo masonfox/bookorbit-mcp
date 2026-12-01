@@ -8,11 +8,11 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 2. Fixes cluster (worker A)
 
-- [ ] 2.1 `get_library_statistic`: send `granularity`/`range` only for `books-added-over-time`, refuse them before sending for other kinds, fix the description and client JSDoc, update `docs/api/statistics.md`. Verify: tests for the supported kind's query and a refused `top-authors` + `range` call with zero requests.
-- [ ] 2.2 `get_reading_statistic`: per-kind allowlist (report §5.2 table) in the client, refusal naming the parameter and accepting kinds, description/JSDoc fixed, `docs/api/user-statistics.md` states unknown parameters are rejected. Verify: tests for `session-timeline` year/week, refused `session-timeline` + `days`, refused `daily-reading` + `goalBooks`, sent `goal-trajectory` + `goalBooks`.
-- [ ] 2.3 `matchRoutes()`: a trailing `*` segment matches one or more remaining segments and ranks below literals and params. Verify: `test/admin-routes.test.ts` cases for `/epub/42/file/OEBPS/ch1.xhtml` (matches, no warning in `api_get`) and `/epub/42/file` (no match).
-- [ ] 2.4 Generator maps `Sse` → `GET`; regenerate `src/admin-routes.json` from the v3.10.0 checkout (987 entries); `api_get` cancels and errors on a `text/event-stream` response. Verify: catalog test asserts 987 entries and the four SSE routes; `api_get` test with an endless SSE body returns an error promptly and cancels the body; regeneration is byte-identical on rerun.
-- [ ] 2.5 `api_get` optional `body` for read-safe POSTs (refused with GET; non-read-safe POSTs still refused). Update the description and `list_api_routes`'s `readKeySafe` hint. Verify: tests for a bodied `POST /collections/3/books/query`, a refused GET with body, and the existing unsafe-POST refusal.
+- [x] 2.1 `get_library_statistic`: send `granularity`/`range` only for `books-added-over-time`, refuse them before sending for other kinds, fix the description and client JSDoc, update `docs/api/statistics.md`. Verify: tests for the supported kind's query and a refused `top-authors` + `range` call with zero requests.
+- [x] 2.2 `get_reading_statistic`: per-kind allowlist (report §5.2 table) in the client, refusal naming the parameter and accepting kinds, description/JSDoc fixed, `docs/api/user-statistics.md` states unknown parameters are rejected. Verify: tests for `session-timeline` year/week, refused `session-timeline` + `days`, refused `daily-reading` + `goalBooks`, sent `goal-trajectory` + `goalBooks`.
+- [x] 2.3 `matchRoutes()`: a trailing `*` segment matches one or more remaining segments and ranks below literals and params. Verify: `test/admin-routes.test.ts` cases for `/epub/42/file/OEBPS/ch1.xhtml` (matches, no warning in `api_get`) and `/epub/42/file` (no match).
+- [x] 2.4 Generator maps `Sse` → `GET`; regenerate `src/admin-routes.json` from the v3.10.0 checkout (987 entries); `api_get` cancels and errors on a `text/event-stream` response. Verify: catalog test asserts 987 entries and the four SSE routes; `api_get` test with an endless SSE body returns an error promptly and cancels the body; regeneration is byte-identical on rerun.
+- [x] 2.5 `api_get` optional `body` for read-safe POSTs (refused with GET; non-read-safe POSTs still refused). Update the description and `list_api_routes`'s `readKeySafe` hint. Verify: tests for a bodied `POST /collections/3/books/query`, a refused GET with body, and the existing unsafe-POST refusal.
 
 ## 3. Book requests and account reads (worker B)
 
@@ -32,9 +32,9 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 5. Reading records (worker D)
 
-- [ ] 5.1 `create_reading_attempt`, `update_reading_attempt`, `delete_reading_attempt` (outcomes, date validity and order, at least one update field). Verify: tests for bodies, refused date order, empty update refused.
-- [ ] 5.2 `start_reread` and `set_read_rating` (1-5 or null; description distinguishes it from `set_rating`). Verify: tests for bodies and `rating: null`.
-- [ ] 5.3 `set_personal_note` (≤ 10,000 chars or null); document 5.1-5.3 in `docs/api/reading-attempts.md`, `docs/api/reading-history.md` and `docs/api/books.md`. Verify: tests for body, null, over-length refused.
+- [x] 5.1 `create_reading_attempt`, `update_reading_attempt`, `delete_reading_attempt` (outcomes, date validity and order, at least one update field). Verify: tests for bodies, refused date order, empty update refused.
+- [x] 5.2 `start_reread` and `set_read_rating` (1-5 or null; description distinguishes it from `set_rating`). Verify: tests for bodies and `rating: null`.
+- [x] 5.3 `set_personal_note` (≤ 10,000 chars or null); document 5.1-5.3 in `docs/api/reading-attempts.md`, `docs/api/reading-history.md` and `docs/api/books.md`. Verify: tests for body, null, over-length refused.
 
 ## 6. Smart scopes and collections (worker E)
 
