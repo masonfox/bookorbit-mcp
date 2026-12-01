@@ -8,7 +8,7 @@ import {
   PERSONAL_READ_ANNOTATIONS,
   okPersonal,
   personalWriteGuard,
-} from "./personal-tools.js";
+} from "./personal-common.js";
 
 /**
  * Fork: personal tools for book-request self-service (P2.1) and request

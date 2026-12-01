@@ -6,7 +6,7 @@ import {
   PERSONAL_OUTPUT_CAP,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
-} from "../src/personal-tools.js";
+} from "../src/personal-common.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the annotation and bookmark personal tools (tasks 4.1-4.4). */

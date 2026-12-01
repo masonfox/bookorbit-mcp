@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PERSONAL_READ_ANNOTATIONS } from "../src/personal-tools.js";
+import { PERSONAL_READ_ANNOTATIONS } from "../src/personal-common.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the account read tools (close-api-gaps tasks 3.4-3.6). */

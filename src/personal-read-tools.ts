@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
 import { guard } from "./tool-utils.js";
-import { PERSONAL_READ_ANNOTATIONS, okPersonal } from "./personal-tools.js";
+import { PERSONAL_READ_ANNOTATIONS, okPersonal } from "./personal-common.js";
 
 /**
  * Fork: personal tools for account reads: notifications, achievements, browse

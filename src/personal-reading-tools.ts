@@ -7,7 +7,7 @@ import {
   okPersonal,
   personalWriteGuard,
   refuseInput,
-} from "./personal-tools.js";
+} from "./personal-common.js";
 import {
   createReadingAttemptInputShape,
   deleteReadingAttemptInputShape,

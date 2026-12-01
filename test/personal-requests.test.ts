@@ -4,7 +4,7 @@ import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
-} from "../src/personal-tools.js";
+} from "../src/personal-common.js";
 import {
   BOOK_REQUEST_BULK_LIMIT,
   REQUEST_LANGUAGE_CODES,

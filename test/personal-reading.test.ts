@@ -5,7 +5,7 @@ import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
-} from "../src/personal-tools.js";
+} from "../src/personal-common.js";
 import {
   createReadingAttemptInputShape,
   updateReadingAttemptInputShape,

@@ -7,7 +7,7 @@ import {
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
   definedFields,
-} from "../src/personal-tools.js";
+} from "../src/personal-common.js";
 import { json, personalTools } from "./helpers.js";
 
 /** Synthetic tests for the personal shelf tools (tasks 6.1-6.4 of close-api-gaps). */
