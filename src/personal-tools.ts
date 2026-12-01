@@ -18,7 +18,7 @@ import { registerPersonalReadTools } from "./personal-read-tools.js";
  * Requests go through the fork's generic client primitives
  * (`client.adminRead` / `client.adminWrite`, see bookorbit-client.ts's fork
  * block): despite the name they are plain authenticated requests; writes are
- * sent once and never retried.
+ * not resent after an outcome that may have been applied.
  */
 
 /** Register every personal tool group, in a fixed order. */

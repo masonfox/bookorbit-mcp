@@ -98,7 +98,7 @@ export function registerPersonalAnnotationTools(
       description:
         "WRITE: Add a highlight (optionally with a note) to one book for the configured user (POST /books/{bookId}/annotations). Give exactly one location: an EPUB cfi or a pdf rectangle set (pdf also needs bookFileId of a PDF file). " +
         "Take locations (cfi, jumpFileId as bookFileId, pdf) from get_annotations or get_bookmarks; MCP section indices and get_chapter offsets are not CFIs. " +
-        "text is required and non-empty with a cfi. Colour defaults to yellow and style to highlight. Returns the new annotation with its id. Never retried automatically.",
+        "text is required and non-empty with a cfi. Colour defaults to yellow and style to highlight. Returns the new annotation with its id. Not retried after a possibly-applied outcome.",
       inputSchema: createAnnotationInputShape,
     },
     async ({ bookId, text, cfi, pdf, bookFileId, color, style, note, chapterTitle }) => {
@@ -131,7 +131,7 @@ export function registerPersonalAnnotationTools(
       annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
       description:
         "WRITE: Change one of the configured user's annotations (PATCH /books/{bookId}/annotations/{annotationId}): note (null clears it), color, style and/or starred. Only the fields given change; give at least one. " +
-        "A trashed annotation is not found (404); restore it first with bulk_update_annotations action restore. Returns the updated annotation. Never retried automatically.",
+        "A trashed annotation is not found (404); restore it first with bulk_update_annotations action restore. Returns the updated annotation. Not retried after a possibly-applied outcome.",
       inputSchema: updateAnnotationInputShape,
     },
     async ({ bookId, annotationId, note, color, style, starred }) => {
@@ -166,7 +166,7 @@ export function registerPersonalAnnotationTools(
       annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
       description:
         "WRITE: Move one of the configured user's annotations to the trash (DELETE /books/{bookId}/annotations/{annotationId}). It disappears from active lists but can be restored with bulk_update_annotations action restore; purge_annotation deletes it for good. " +
-        "An annotation already in the trash is not found (404). Never retried automatically.",
+        "An annotation already in the trash is not found (404). Not retried after a possibly-applied outcome.",
       inputSchema: annotationRefInputShape,
     },
     async ({ bookId, annotationId }) =>
@@ -194,7 +194,7 @@ export function registerPersonalAnnotationTools(
       description:
         "WRITE: Permanently delete one of the configured user's annotations (DELETE /annotations/{annotationId}). This cannot be undone. " +
         "The annotation must already be in the trash (use delete_annotation first); otherwise BookOrbit answers 404. " +
-        "While a synced KOReader/Kobo device has not yet acknowledged the deletion, BookOrbit refuses with 409 ANNOTATION_PURGE_PENDING_DEVICE_SYNC: sync the device first or keep it in the trash. Never retried automatically.",
+        "While a synced KOReader/Kobo device has not yet acknowledged the deletion, BookOrbit refuses with 409 ANNOTATION_PURGE_PENDING_DEVICE_SYNC: sync the device first or keep it in the trash. Not retried after a possibly-applied outcome.",
       inputSchema: purgeAnnotationInputShape,
     },
     async ({ annotationId }) =>
@@ -216,7 +216,7 @@ export function registerPersonalAnnotationTools(
       annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
       description:
         "WRITE: Apply one action to 1-500 of the configured user's annotations (POST /annotations/bulk): trash, restore (from the trash), restyle (needs color and/or style), star or unstar. color and style are accepted only with restyle. " +
-        "Annotations that are not the user's, are in inaccessible libraries, or are not in the state the action applies to are skipped silently: the result's affected count can be lower than requested. Never retried automatically.",
+        "Annotations that are not the user's, are in inaccessible libraries, or are not in the state the action applies to are skipped silently: the result's affected count can be lower than requested. Not retried after a possibly-applied outcome.",
       inputSchema: bulkUpdateAnnotationsInputShape,
     },
     async ({ action, annotationIds, color, style }) => {
@@ -260,7 +260,7 @@ export function registerPersonalAnnotationTools(
       annotations: PERSONAL_WRITE_ANNOTATIONS,
       description:
         "WRITE: Bookmark a position in one book for the configured user (POST /books/{bookId}/bookmarks) at an EPUB cfi taken from get_bookmarks or get_annotations; MCP section indices are not CFIs. " +
-        "If a live bookmark already exists at that CFI, BookOrbit returns it unchanged (title included) instead of adding another; a deleted one there is brought back with the new title. Never retried automatically.",
+        "If a live bookmark already exists at that CFI, BookOrbit returns it unchanged (title included) instead of adding another; a deleted one there is brought back with the new title. Not retried after a possibly-applied outcome.",
       inputSchema: createBookmarkInputShape,
     },
     async ({ bookId, cfi, title, bookFileId }) =>
@@ -285,7 +285,7 @@ export function registerPersonalAnnotationTools(
       title: "Update a bookmark",
       annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
       description:
-        "WRITE: Rename one of the configured user's bookmarks and/or set its note (PATCH /books/{bookId}/bookmarks/{bookmarkId}). Give at least one of title or note; null or a blank note clears it. Never retried automatically.",
+        "WRITE: Rename one of the configured user's bookmarks and/or set its note (PATCH /books/{bookId}/bookmarks/{bookmarkId}). Give at least one of title or note; null or a blank note clears it. Not retried after a possibly-applied outcome.",
       inputSchema: updateBookmarkInputShape,
     },
     async ({ bookId, bookmarkId, title, note }) => {
@@ -315,7 +315,7 @@ export function registerPersonalAnnotationTools(
       title: "Delete a bookmark",
       annotations: PERSONAL_DESTRUCTIVE_ANNOTATIONS,
       description:
-        "WRITE: Delete one of the configured user's bookmarks (DELETE /books/{bookId}/bookmarks/{bookmarkId}). There is no restore tool; create_bookmark at the same CFI brings it back with a new title. Never retried automatically.",
+        "WRITE: Delete one of the configured user's bookmarks (DELETE /books/{bookId}/bookmarks/{bookmarkId}). There is no restore tool; create_bookmark at the same CFI brings it back with a new title. Not retried after a possibly-applied outcome.",
       inputSchema: bookmarkRefInputShape,
     },
     async ({ bookId, bookmarkId }) =>

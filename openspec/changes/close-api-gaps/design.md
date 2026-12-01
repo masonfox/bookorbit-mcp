@@ -5,7 +5,7 @@
 See proposal.md for scope and the deferred list. Constraints that shape the approach:
 
 - **Fork discipline (`CLAUDE.md`).** Edits to upstream files stay inside `// ---- fork: … ----` blocks or are small additions, so merges from `joshstrange/bookorbit-mcp` stay cheap. New behavior goes in fork-owned files.
-- **Existing fork primitives.** `BookOrbitClient.adminRead(path, { method, body })` and `adminWrite(path, method, body, what)` are generic: authenticated, `/api/v1`-relative, writes sent once via `sendWrite` (4xx → `BookOrbitError`, 5xx/timeout → `WriteNotConfirmedError`, login failure → `WriteNotSentError`). `admin-tools.ts` already provides `adminWriteGuard`, `okCapped` (60k cap with a truncation note) and annotation presets.
+- **Existing fork primitives.** `BookOrbitClient.adminRead(path, { method, body })` and `adminWrite(path, method, body, what)` are generic: authenticated, `/api/v1`-relative, writes sent via `sendWrite` and not retried after a possibly-applied outcome (4xx → `BookOrbitError`, 5xx/timeout → `WriteNotConfirmedError`, login failure → `WriteNotSentError`). `admin-tools.ts` already provides `adminWriteGuard`, `okCapped` (60k cap with a truncation note) and annotation presets.
 - **Upstream writes** (`write-tools.ts`) keep their own local `writeGuard`; they are not changed.
 - **Statistics bug** lives in upstream code (`tools.ts`, `bookorbit-client.ts`). It is a genuine upstream bug, so the fix is written to be upstreamable and is not wrapped in a fork block.
 - BookOrbit v3.10.0 source is the contract: each worker re-reads the controller and DTO for every route it touches (`server/src/modules/**`, `packages/types/src/**` at `cf04f93`).
@@ -53,7 +53,7 @@ See proposal.md for scope and the deferred list. Constraints that shape the appr
 - [Tool count grows from 60 to 91 by default; context cost for clients] → Group related actions into one tool where upstream offers a bulk route (`manage_book_requests`, `bulk_update_annotations`, kind-dispatched reads), and keep descriptions short.
 - [Passed-through bodies can change shape upstream] → Tools return capped JSON and do not depend on fields beyond IDs/result arrays they report; live checks stay read-only.
 - [`create_annotation` needs a CFI the model may not have] → The description says to take locations from `get_annotations`/`get_bookmarks`; a text-only annotation is allowed only if the DTO allows it.
-- [Destructive personal tools default-on] → `WRITE:` labelling, `destructiveHint`, explicit IDs only, never retried, and `purge_annotation` states it is permanent.
+- [Destructive personal tools default-on] → `WRITE:` labelling, `destructiveHint`, explicit IDs only, not retried after a possibly-applied outcome, and `purge_annotation` states it is permanent.
 - [Upstream merge conflicts] → Only the statistics methods/descriptions and small fork blocks touch upstream files.
 
 ## Migration Plan

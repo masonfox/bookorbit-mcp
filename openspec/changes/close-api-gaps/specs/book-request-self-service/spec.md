@@ -36,12 +36,12 @@ Lets the configured user withdraw, hide, restore, leave and re-target their own 
 
 ### Requirement: Cancel an active download
 
-`cancel_book_request_download(requestId, downloadId)` SHALL send `POST /book-requests/{id}/downloads/{downloadId}/cancel` once with no body, keeping BookOrbit's default `deleteFiles: false`. Its description SHALL say what that default does not protect: a direct download's downloaded files are deleted and a locally staged client download's staging is cleared; only an external download client's own files are left, and files already imported into the library are untouched.
+`cancel_book_request_download(requestId, downloadId)` SHALL send `POST /book-requests/{id}/downloads/{downloadId}/cancel` with no body, keeping BookOrbit's default `deleteFiles: false`. Its description SHALL say what that default does not protect: a direct download's downloaded files are deleted and a locally staged client download's staging is cleared; only an external download client's own files are left, and files already imported into the library are untouched.
 
 #### Scenario: Cancel download
 
 - **WHEN** called with `requestId: 3, downloadId: 7`
-- **THEN** one `POST /book-requests/3/downloads/7/cancel` is sent
+- **THEN** one `POST /book-requests/3/downloads/7/cancel` is sent, and it is not resent after an outcome that may have been applied
 
 ### Requirement: Request source status
 

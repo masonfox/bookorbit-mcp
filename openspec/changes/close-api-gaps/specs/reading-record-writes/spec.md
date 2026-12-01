@@ -22,7 +22,7 @@ Lets the configured user correct their own reading history (attempts, rereads, p
 
 ### Requirement: Start a reread
 
-`start_reread(bookId, resetProgress?)` SHALL send `POST /books/{bookId}/reading-attempts/start-reread` once, with `resetProgress` only when supplied.
+`start_reread(bookId, resetProgress?)` SHALL send `POST /books/{bookId}/reading-attempts/start-reread` under the personal write retry policy (not resent after an outcome that may have been applied), with `resetProgress` only when supplied.
 
 #### Scenario: Reread with reset
 

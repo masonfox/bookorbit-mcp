@@ -85,7 +85,7 @@ export function registerPersonalShelfTools(
         "filter and defaultSort use the query_books grammar; BookOrbit validates the rule " +
         "again. Returns the created scope (scopeId, bookCount). " +
         DUPLICATE_NAME_NOTE +
-        " Sent once, never retried.",
+        " Not retried after a possibly-applied outcome.",
       inputSchema: createSmartScopeInputShape,
     },
     async (input) =>
@@ -112,7 +112,7 @@ export function registerPersonalShelfTools(
         "clears the rule. Only the owner or a superuser may change it (otherwise 403). " +
         "syncToKobo here sets the owner's flag; it does not subscribe you to someone else's " +
         "shared scope. Pass at least one field. Returns the updated scope with bookCount. " +
-        "Sent once, never retried.",
+        "Not retried after a possibly-applied outcome.",
       inputSchema: updateSmartScopeInputShape,
     },
     async ({ scopeId, ...fields }) => {
@@ -141,7 +141,7 @@ export function registerPersonalShelfTools(
       description:
         "WRITE: delete a smart scope (DELETE /smart-scopes/{id}). Only the owner or a " +
         "superuser may delete it (otherwise 403); other users' Kobo subscriptions to it go " +
-        "too. The books themselves are untouched. Irreversible. Sent once, never retried.",
+        "too. The books themselves are untouched. Irreversible. Not retried after a possibly-applied outcome.",
       inputSchema: deleteSmartScopeInputShape,
     },
     async ({ scopeId }) =>
@@ -166,7 +166,7 @@ export function registerPersonalShelfTools(
         "A partial list is allowed: unlisted scopes keep their displayOrder (lists sort by " +
         "displayOrder, then name). IDs must be unique. Not atomic: if any ID is not a scope " +
         "you own, BookOrbit answers 403 but keeps the changes to the scopes you do own. " +
-        "Sent once, never retried.",
+        "Not retried after a possibly-applied outcome.",
       inputSchema: reorderSmartScopesInputShape,
     },
     async ({ order }) => {
@@ -212,7 +212,7 @@ export function registerPersonalShelfTools(
         "WRITE: set the displayOrder of your own collections (POST /collections/reorder). " +
         "A partial list is allowed: unlisted collections keep their displayOrder (lists sort " +
         "by displayOrder, then name). IDs must be unique. All or nothing: if any ID is not a " +
-        "collection you own, BookOrbit changes none and answers 403. Sent once, never retried.",
+        "collection you own, BookOrbit changes none and answers 403. Not retried after a possibly-applied outcome.",
       inputSchema: reorderCollectionsInputShape,
     },
     async ({ order }) => {

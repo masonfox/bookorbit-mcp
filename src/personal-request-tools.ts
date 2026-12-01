@@ -246,7 +246,7 @@ export function registerPersonalRequestTools(
         "cancel withdraws requests you made (or may manage) that are still open; where the request's download client always deletes a transfer's data with it, that download's files go too, exactly as cancelling it in BookOrbit would. " +
         "dismiss hides settled requests from your own list only; restore un-hides them; leave stops following a request somebody else made (not your own: cancel or dismiss that instead). " +
         "Not atomic: BookOrbit applies each ID in turn and reports every one as updated, removed (leave) or failed with a reason; nothing is rolled back. " +
-        "Needs book_request_access. Never retried automatically.",
+        "Needs book_request_access. Not retried after a possibly-applied outcome.",
       inputSchema: manageBookRequestsInputShape,
     },
     async ({ action, requestIds }) => {
@@ -289,7 +289,7 @@ export function registerPersonalRequestTools(
         "WRITE: Change the language one of your book requests asks for (POST /book-requests/{id}/language with { language }). " +
         "The language is a hard filter on releases: a request asking for the wrong one matches nothing in the right one. null accepts any language. " +
         "Only BookOrbit's request language codes are accepted; a request that is already available (filed) cannot change language, and you must be its requester or able to manage requests. " +
-        "Needs book_request_access. Never retried automatically.",
+        "Needs book_request_access. Not retried after a possibly-applied outcome.",
       inputSchema: setBookRequestLanguageInputShape,
     },
     async ({ requestId, language }) =>
@@ -319,7 +319,7 @@ export function registerPersonalRequestTools(
         "The request itself, its subscribers and its approval stay; use manage_book_requests to cancel the request. " +
         "Cancelling clears the attempt's working files: a direct download's downloaded files are deleted and a client download staged locally has its staging cleared. An external download client keeps its own files (this tool never asks BookOrbit to delete them). Files already imported into the library are untouched. " +
         "downloadId is the request's current download attempt: download.downloadId from get_book_request or list_my_book_requests. " +
-        "You must be the requester or able to manage requests. Needs book_request_access. Never retried automatically.",
+        "You must be the requester or able to manage requests. Needs book_request_access. Not retried after a possibly-applied outcome.",
       inputSchema: cancelBookRequestDownloadInputShape,
     },
     async ({ requestId, downloadId }) =>

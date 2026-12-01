@@ -17,7 +17,7 @@ The report's counts describe the tree before this change. The catalog now has 98
 
 ## P2: personal capabilities (§4), now default-mode tools
 
-All of these are registered without `BOOKORBIT_ADMIN_TOOLS`. Each write is labelled `WRITE:`, sent once, never retried, and reports an unconfirmed outcome on a 5xx or timeout.
+All of these are registered without `BOOKORBIT_ADMIN_TOOLS`. Each write is labelled `WRITE:`, not retried after a possibly-applied outcome, and reports an unconfirmed outcome on a 5xx or timeout.
 
 | Report item                                     | Resolution                                                                                                                                                                                                                                |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

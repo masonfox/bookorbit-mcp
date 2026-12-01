@@ -14,7 +14,7 @@
 - `matchRoutes()` treats a trailing `*` segment as "one or more remaining segments", so `/epub/:bookId/file/*` matches concrete paths (§3.2).
 - `api_get` forwards an optional JSON `body` on `POST` routes the catalog marks `readKeySafe` (the 18 read-safe query POSTs, §4 P3 recommendation). It stays refused on every other POST.
 
-**New default-mode personal tools (report §4 P2)** — per-user writes on the user's own data, in the same class as `set_read_status`/`set_rating`/collection writes. Registered without `BOOKORBIT_ADMIN_TOOLS`, labelled `WRITE:`, sent once, never retried, unconfirmed outcomes reported.
+**New default-mode personal tools (report §4 P2)** — per-user writes on the user's own data, in the same class as `set_read_status`/`set_rating`/collection writes. Registered without `BOOKORBIT_ADMIN_TOOLS`, labelled `WRITE:`, not retried after a possibly-applied outcome, unconfirmed outcomes reported.
 
 - P2.1 Book requests: `manage_book_requests` (cancel / dismiss / restore / leave, 1-100 IDs via the bulk routes, per-ID result), `set_book_request_language`, `cancel_book_request_download`; read `get_book_request_sources` (`GET /book-requests/source-status`).
 - P2.2 Annotations and bookmarks: `create_annotation`, `update_annotation`, `delete_annotation` (to trash), `purge_annotation` (permanent), `bulk_update_annotations` (trash / restore / restyle / star / unstar), `create_bookmark`, `update_bookmark`, `delete_bookmark`; read `export_annotations` (`GET /annotations/export`, md/csv/json, capped).
@@ -41,7 +41,7 @@
 
 ### New Capabilities
 
-- `personal-tool-surface`: how the fork's default-mode personal tools are registered, labelled, guarded (sent once, never retried, unconfirmed reporting) and bounded.
+- `personal-tool-surface`: how the fork's default-mode personal tools are registered, labelled, guarded (not retried after a possibly-applied outcome, unconfirmed reporting) and bounded.
 - `statistics-tools`: per-kind query-parameter rules for `get_library_statistic` and `get_reading_statistic`.
 - `book-request-self-service`: withdrawing, hiding, restoring, leaving and re-targeting the user's own book requests, and source status.
 - `annotation-bookmark-writes`: creating, editing, trashing, restoring and purging the user's annotations and bookmarks, and exporting annotations.

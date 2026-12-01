@@ -24,7 +24,7 @@ test("manage_book_requests is a destructive WRITE naming its route and atomicity
   assert.match(cfg.description!, /^WRITE: /);
   assert.match(cfg.description!, /POST \/book-requests\/\{action\}/);
   assert.match(cfg.description!, /Not atomic/);
-  assert.match(cfg.description!, /Never retried/);
+  assert.match(cfg.description!, /Not retried after a possibly-applied outcome/);
   assert.deepEqual(cfg.annotations, PERSONAL_DESTRUCTIVE_ANNOTATIONS);
 });
 

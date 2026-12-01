@@ -31,7 +31,7 @@ Lets the configured user read and manage smart-scope definitions (rule, default 
 
 ### Requirement: Smart-scope delete
 
-`delete_smart_scope(scopeId)` SHALL send `DELETE /smart-scopes/{id}` once; the books are untouched.
+`delete_smart_scope(scopeId)` SHALL send `DELETE /smart-scopes/{id}` under the personal write retry policy (not resent after an outcome that may have been applied); the books are untouched.
 
 #### Scenario: Delete
 

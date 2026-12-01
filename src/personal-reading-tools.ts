@@ -55,7 +55,7 @@ export function registerPersonalReadingTools(
         "WRITE: Backfill one closed read of a book in the user's reading history (POST /books/{bookId}/reading-attempts), with its outcome and optional YYYY-MM-DD start/end days. " +
         "The end may not precede the start; BookOrbit does not refuse future dates or overlaps with other attempts, and it never closes or merges an open attempt. " +
         `${STATUS_REBUILD} Returns the created attempt. To start a new read now, use start_reread or set_read_status instead. ` +
-        "Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Calling again adds another attempt. Never retried automatically.",
+        "Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Calling again adds another attempt. Not retried after a possibly-applied outcome.",
       inputSchema: createReadingAttemptInputShape,
     },
     async ({ bookId, outcome, startedOn, endedOn }) => {
@@ -93,7 +93,7 @@ export function registerPersonalReadingTools(
         "WRITE: Correct one of the user's reading attempts for a book (PATCH /books/{bookId}/reading-attempts/{attemptId}): outcome and/or YYYY-MM-DD start/end days. " +
         "Give at least one field; omitted fields keep their value and null clears a date. BookOrbit checks the resulting dates are in order (the end may not precede the start) and refuses an end day on an attempt that would have no outcome. " +
         "Setting an outcome on an open (in-progress) attempt closes it. " +
-        `${STATUS_REBUILD} Returns the updated attempt. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Never retried automatically.`,
+        `${STATUS_REBUILD} Returns the updated attempt. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Not retried after a possibly-applied outcome.`,
       inputSchema: updateReadingAttemptInputShape,
     },
     async ({ bookId, attemptId, outcome, startedOn, endedOn }) => {
@@ -133,7 +133,7 @@ export function registerPersonalReadingTools(
       description:
         "WRITE: Delete one of the user's reading attempts for a book (DELETE /books/{bookId}/reading-attempts/{attemptId}). " +
         "The attempt disappears from the reading history, its per-read rating with it, and no MCP tool restores it. " +
-        `${STATUS_REBUILD} Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Never retried automatically.`,
+        `${STATUS_REBUILD} Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Not retried after a possibly-applied outcome.`,
       inputSchema: deleteReadingAttemptInputShape,
     },
     async ({ bookId, attemptId }) =>
@@ -168,7 +168,7 @@ export function registerPersonalReadingTools(
         "WRITE: Start rereading a book (POST /books/{bookId}/reading-attempts/start-reread). " +
         "Unless resetProgress is false, BookOrbit first clears the user's saved position on every file of the book (ebook and audiobook progress, KOReader device positions and Kobo reading state); that position is not recoverable. " +
         "It then sets the read status to rereading: if the book has no completed read yet, BookOrbit records an undated completed read first; if no attempt is open, it opens one starting today (an open attempt is kept). " +
-        "Returns the book's new status. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Never retried automatically.",
+        "Returns the book's new status. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Not retried after a possibly-applied outcome.",
       inputSchema: startRereadInputShape,
     },
     async ({ bookId, resetProgress }) =>
@@ -198,7 +198,7 @@ export function registerPersonalReadingTools(
         "WRITE: Rate one finished read in the user's reading history (PATCH /reading-history/{attemptId}/rating): whole stars 1-5, or null to clear. " +
         "Unlike set_rating, which rates whole books, this rates a single read, so each reread can carry its own rating. attemptId comes from get_reading_history (attemptId) or get_reading_attempts (id); an open, unfinished attempt is not a read and gets 404. " +
         "When the read is the book's latest completed one, BookOrbit also sets the book's rating to the same value (bookRatingChanged: true), except that a book whose rating field is locked keeps its rating without an error. " +
-        "Needs no permission, but a password login or a write API key (read-only keys get 403). Never retried automatically.",
+        "Needs no permission, but a password login or a write API key (read-only keys get 403). Not retried after a possibly-applied outcome.",
       inputSchema: setReadRatingInputShape,
     },
     async ({ attemptId, rating }) =>
@@ -226,7 +226,7 @@ export function registerPersonalReadingTools(
       annotations: PERSONAL_OVERWRITE_ANNOTATIONS,
       description:
         `WRITE: Replace the user's private note on one book (PATCH /books/{bookId}/personal-note), the personalNote that get_book shows. At most ${MAX_PERSONAL_NOTE_LENGTH} characters; BookOrbit trims surrounding whitespace, and null or a blank note clears it. ` +
-        "The note is per-user, separate from annotations and the book's description. Returns the saved note and its update time. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Never retried automatically.",
+        "The note is per-user, separate from annotations and the book's description. Returns the saved note and its update time. Needs only access to the book (no permission), with a password login or a write API key (read-only keys get 403). Not retried after a possibly-applied outcome.",
       inputSchema: setPersonalNoteInputShape,
     },
     async ({ bookId, note }) =>
