@@ -16,12 +16,12 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 3. Book requests and account reads (worker B)
 
-- [ ] 3.1 `manage_book_requests` (cancel/dismiss/restore/leave via `POST /book-requests/{action}`, 1-`BOOK_REQUEST_BULK_LIMIT` IDs, de-duplicated, per-ID result). Verify: tests for body, duplicate removal, 101 IDs refused, partial failure reported, 504 unconfirmed note.
-- [ ] 3.2 `set_book_request_language` (`REQUEST_LANGUAGE_CODES` or null) and `cancel_book_request_download`. Verify: tests for paths/bodies, unknown code refused, null sent.
-- [ ] 3.3 `get_book_request_sources` (`GET /book-requests/source-status`); document 3.1-3.3 in `docs/api/book-requests.md`. Verify: test for the GET and read-only annotations.
-- [ ] 3.4 `list_notifications` (one-based paging → `limit`/`offset`, limit ≤ 100, plus unread count). Verify: test for `page: 2, pageSize: 20` → `limit=20&offset=20` and the unread-count GET.
-- [ ] 3.5 `get_achievements` (catalogue | hints) and `get_browse_counts`. Verify: tests for each path.
-- [ ] 3.6 `list_metadata_providers` (book | author) and `get_audiobook_state` (bookmarks | playback-state | manifest); document 3.4-3.6 in a new `docs/api/account.md`. Verify: tests for each path; descriptions name `search_requestable_books`/`search_author_metadata`.
+- [x] 3.1 `manage_book_requests` (cancel/dismiss/restore/leave via `POST /book-requests/{action}`, 1-`BOOK_REQUEST_BULK_LIMIT` IDs, de-duplicated, per-ID result). Verify: tests for body, duplicate removal, 101 IDs refused, partial failure reported, 504 unconfirmed note.
+- [x] 3.2 `set_book_request_language` (`REQUEST_LANGUAGE_CODES` or null) and `cancel_book_request_download`. Verify: tests for paths/bodies, unknown code refused, null sent.
+- [x] 3.3 `get_book_request_sources` (`GET /book-requests/source-status`); document 3.1-3.3 in `docs/api/book-requests.md`. Verify: test for the GET and read-only annotations.
+- [x] 3.4 `list_notifications` (one-based paging → `limit`/`offset`, limit ≤ 100, plus unread count). Verify: test for `page: 2, pageSize: 20` → `limit=20&offset=20` and the unread-count GET.
+- [x] 3.5 `get_achievements` (catalogue | hints) and `get_browse_counts`. Verify: tests for each path.
+- [x] 3.6 `list_metadata_providers` (book | author) and `get_audiobook_state` (bookmarks | playback-state | manifest); document 3.4-3.6 in a new `docs/api/account.md`. Verify: tests for each path; descriptions name `search_requestable_books`/`search_author_metadata`.
 
 ## 4. Annotations and bookmarks (worker C)
 
