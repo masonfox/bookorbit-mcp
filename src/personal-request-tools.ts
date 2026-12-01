@@ -41,8 +41,9 @@ function isFinishedBeforeCancel(error: unknown): boolean {
 
 function finishedBeforeCancelNote(requestId: number): string {
   return (
-    "Partial outcome: the download finished before BookOrbit could cancel it, but BookOrbit may already have detached it and removed its working files; the request's status was left unchanged. " +
-    `Check the request with get_book_request (requestId ${requestId}) before acting again.`
+    "Partial outcome: the download finished before BookOrbit could cancel it, but BookOrbit may already have detached it and removed its working files. " +
+    "This cancellation did not reset the request to approved, and the request may still have advanced (for example, been imported). " +
+    `Before acting again, check the request with get_book_request (requestId ${requestId}) and, where applicable, the transfer or its staging.`
   );
 }
 

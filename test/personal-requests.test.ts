@@ -352,7 +352,13 @@ test("cancel_book_request_download: a download that finished first gets a partia
   assert.equal(h.requests.length, 1);
   assert.match(text, /finished before it could be cancelled/);
   assert.match(text, /Partial outcome/);
-  assert.match(text, /get_book_request \(requestId 3\) before acting again/);
+  assert.match(text, /did not reset the request to approved/);
+  assert.match(text, /may still have advanced/);
+  assert.match(
+    text,
+    /Before acting again, check the request with get_book_request \(requestId 3\)/,
+  );
+  assert.match(text, /the transfer or its staging/);
   assert.doesNotMatch(text, /Outcome unconfirmed/);
   const refused = personalTools(() =>
     json(
