@@ -75,7 +75,10 @@ import type {
   UserStatKind,
 } from "./types.js";
 import { UNGUARDED_WIDGET_KINDS } from "./types.js";
-import { unsupportedLibraryStatParam } from "./statistics-params.js";
+import {
+  unsupportedLibraryStatParam,
+  unsupportedUserStatParam,
+} from "./statistics-params.js";
 import type { TaxonomySummary } from "./api-schemas.js";
 
 /** How similar/related books are looked up (GET /books/{id}/...). */
@@ -1187,10 +1190,13 @@ export class BookOrbitClient {
   }
 
   /**
-   * One personal reading-statistics chart, optionally scoped to `libraryIds` and a
-   * trailing `days` window. Per-kind extras (`year`/`week`, `comparePrevious`,
-   * `goalBooks`) are forwarded when provided; the server ignores irrelevant ones.
-   * Pre-aggregated body is passed through as-is.
+   * One personal reading-statistics chart, optionally scoped to `libraryIds`.
+   * Each kind's DTO accepts its own extras (see `USER_STAT_PARAM_KINDS`):
+   * `year`/`week` only on `session-timeline`, `goalBooks` only on
+   * `goal-trajectory`, `days`/`comparePrevious` on every kind but
+   * `session-timeline`. BookOrbit rejects anything else (400), so a mismatch
+   * throws here before anything is sent. Pre-aggregated body is passed through
+   * as-is.
    */
   async getUserStatistic(
     kind: UserStatKind,
@@ -1203,6 +1209,14 @@ export class BookOrbitClient {
       goalBooks?: number;
     },
   ): Promise<unknown> {
+    const refusal = unsupportedUserStatParam(kind, {
+      days: opts?.days,
+      comparePrevious: opts?.comparePrevious,
+      year: opts?.year,
+      week: opts?.week,
+      goalBooks: opts?.goalBooks,
+    });
+    if (refusal) throw new Error(refusal);
     const params = statsParams(opts?.libraryIds);
     if (opts?.days != null) params.set("days", String(opts.days));
     if (opts?.year != null) params.set("year", String(opts.year));

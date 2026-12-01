@@ -275,6 +275,28 @@ test("getUserStatistic forwards days and per-kind extras", async () => {
     calls.at(-1),
     "GET https://ex.com/api/v1/user-statistics/goal-trajectory?libraryIds=1&goalBooks=24",
   );
+
+  await client.getUserStatistic("session-timeline", { year: 2026, week: 10 });
+  assert.equal(
+    calls.at(-1),
+    "GET https://ex.com/api/v1/user-statistics/session-timeline?year=2026&week=10",
+  );
+
+  // Parameters the kind's DTO doesn't declare are refused; nothing is sent.
+  const before = calls.length;
+  await assert.rejects(
+    client.getUserStatistic("session-timeline", { days: 30 }),
+    /'days' applies to every kind except session-timeline/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("daily-reading", { goalBooks: 12 }),
+    /'goalBooks' applies only to goal-trajectory/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("peak-hours", { year: 2026 }),
+    /'year' applies only to session-timeline/,
+  );
+  assert.equal(calls.length, before);
 });
 
 test("dashboard, shelf, collection and author-metadata build the right paths", async () => {
