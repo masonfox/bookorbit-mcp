@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how the fork's default-mode personal tools (per-user writes and reads on the configured user's own data) are registered, labelled, guarded and bounded, independently of the opt-in admin tools.
+Defines how the fork's default-mode personal tools (per-user writes and reads, usually on the configured user's own data; BookOrbit's permissions let a superuser or request manager act on other users' smart scopes or requests) are registered, labelled, guarded and bounded, independently of the opt-in admin tools.
 
 ## ADDED Requirements
 
