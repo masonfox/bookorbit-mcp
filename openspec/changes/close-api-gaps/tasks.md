@@ -38,9 +38,9 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 6. Smart scopes and collections (worker E)
 
-- [ ] 6.1 `get_smart_scope` (`GET /smart-scopes/:id`). Verify: test for the GET.
-- [ ] 6.2 `create_smart_scope`, `update_smart_scope` (incl. `syncToKobo`, unless the PATCH DTO lacks it, then via `PUT /smart-scopes/:id/kobo-sync`), `delete_smart_scope`; filter/sort reuse `query-schema.ts`. Verify: tests for bodies, invalid rule refused, empty update refused, delete path.
-- [ ] 6.3 `reorder_smart_scopes` and `reorder_collections` (`{ id, displayOrder }`, unique IDs). Verify: tests for bodies and duplicate refusal.
+- [x] 6.1 `get_smart_scope` (`GET /smart-scopes/:id`). Verify: test for the GET.
+- [x] 6.2 `create_smart_scope`, `update_smart_scope` (incl. `syncToKobo`, unless the PATCH DTO lacks it, then via `PUT /smart-scopes/:id/kobo-sync`), `delete_smart_scope`; filter/sort reuse `query-schema.ts`. Verify: tests for bodies, invalid rule refused, empty update refused, delete path.
+- [x] 6.3 `reorder_smart_scopes` and `reorder_collections` (`{ id, displayOrder }`, unique IDs). Verify: tests for bodies and duplicate refusal.
 - [ ] 6.4 `get_collection_membership` (`POST /collections/membership`, 1-50 book IDs, read-only annotations, read-key note); document 6.1-6.4 in `docs/api/collections.md` and a new `docs/api/smart-scopes.md`. Verify: test for body and annotations.
 
 ## 7. Integration (serial, after groups 2-6 merge)
