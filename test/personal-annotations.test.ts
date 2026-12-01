@@ -526,7 +526,7 @@ test("export_annotations defaults to md and refuses bad filters before sending",
   assert.equal(h.requests.length, 1);
 });
 
-test("export_annotations truncates an export over 60k characters with the original length", async () => {
+test("export_annotations truncates an export over 60k characters with a lower bound on its length", async () => {
   const big = JSON.stringify(
     Array.from({ length: 2000 }, (_, i) => ({ id: i + 1, text: "x".repeat(40) })),
   );
@@ -536,8 +536,21 @@ test("export_annotations truncates an export over 60k characters with the origin
   assert.ok(!result.isError);
   assert.ok(text.length <= PERSONAL_OUTPUT_CAP);
   assert.match(text, /\[output truncated\]/);
-  assert.match(text, /"originalLength":"more than \d+ characters"/);
+  assert.match(text, /"originalLength":"at least \d+ characters"/);
   assert.match(text, /narrow it with bookId/);
+});
+
+test("export_annotations reports an exactly cap+1 export as at least its length, not more", async () => {
+  const body = "y".repeat(PERSONAL_OUTPUT_CAP + 1);
+  const h = personalTools(() => textResponse(body, "text/markdown; charset=utf-8"));
+  const { result, text } = await h.call("export_annotations", { format: "md" });
+  assert.ok(!result.isError);
+  assert.ok(text.length <= PERSONAL_OUTPUT_CAP);
+  assert.ok(
+    text.includes(`"originalLength":"at least ${PERSONAL_OUTPUT_CAP + 1} characters"`),
+    text.slice(-300),
+  );
+  assert.doesNotMatch(text, /more than/);
 });
 
 test("export_annotations stops reading a large streamed export at the budget and cancels it", async () => {
@@ -566,7 +579,7 @@ test("export_annotations stops reading a large streamed export at the budget and
   assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length} characters`);
   assert.match(text, /^- synthetic highlight/);
   assert.match(text, /\[output truncated\]/);
-  assert.match(text, /"originalLength":"more than \d+ characters"/);
+  assert.match(text, /"originalLength":"at least \d+ characters"/);
   assert.match(text, /narrow it with bookId/);
 });
 

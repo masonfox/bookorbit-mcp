@@ -374,7 +374,7 @@ export function registerPersonalAnnotationTools(
           "\n\n[output truncated] " +
           JSON.stringify({
             truncated: true,
-            originalLength: `more than ${text.length} characters`,
+            originalLength: `at least ${text.length} characters`,
             hint: EXPORT_HINT,
           });
         return okPersonal(
