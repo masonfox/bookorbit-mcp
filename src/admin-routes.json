@@ -470,6 +470,36 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "GET",
+    "path": "/admin/book-requests/:id/upload",
+    "handler": "BookRequestAdminController.uploadManifest",
+    "permissions": [
+      "manage_book_requests"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/admin/book-requests/:id/upload",
+    "handler": "BookRequestAdminController.startUpload",
+    "permissions": [
+      "manage_book_requests"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/admin/book-requests/:id/upload/plan",
+    "handler": "BookRequestAdminController.planUpload",
+    "permissions": [
+      "manage_book_requests"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "POST",
     "path": "/admin/book-requests/approve",
     "handler": "BookRequestAdminController.approveMany",
@@ -1169,6 +1199,26 @@
   },
   {
     "method": "GET",
+    "path": "/app-settings/invitation-lifetime",
+    "handler": "AppSettingsController.getInvitationLifetime",
+    "permissions": [
+      "manage_users"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "PUT",
+    "path": "/app-settings/invitation-lifetime",
+    "handler": "AppSettingsController.setInvitationLifetime",
+    "permissions": [
+      "manage_users"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "GET",
     "path": "/app-settings/oidc/providers",
     "handler": "AppSettingsController.listOidcProviders",
     "permissions": [
@@ -1286,6 +1336,26 @@
     ],
     "readKeySafe": false,
     "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/app-settings/starting-permissions",
+    "handler": "AppSettingsController.getStartingPermissions",
+    "permissions": [
+      "manage_users"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "PUT",
+    "path": "/app-settings/starting-permissions",
+    "handler": "AppSettingsController.setStartingPermissions",
+    "permissions": [
+      "manage_users"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
   },
   {
     "method": "GET",
@@ -2637,6 +2707,39 @@
   },
   {
     "method": "GET",
+    "path": "/book-request-fulfilment/:id/upload",
+    "handler": "BookRequestSelfFulfilController.uploadManifest",
+    "permissions": [
+      "book_request_access",
+      "book_request_self_fulfill"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/book-request-fulfilment/:id/upload",
+    "handler": "BookRequestSelfFulfilController.startUpload",
+    "permissions": [
+      "book_request_access",
+      "book_request_self_fulfill"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/book-request-fulfilment/:id/upload/plan",
+    "handler": "BookRequestSelfFulfilController.planUpload",
+    "permissions": [
+      "book_request_access",
+      "book_request_self_fulfill"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
     "path": "/book-request-fulfilment/download-clients",
     "handler": "BookRequestSelfFulfilController.listDownloadClients",
     "permissions": [
@@ -3455,6 +3558,14 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "PATCH",
+    "path": "/books/:id/personal-rating",
+    "handler": "BookController.updatePersonalRating",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "GET",
     "path": "/books/:id/progress",
     "handler": "BookController.getBookProgress",
@@ -3616,9 +3727,7 @@
     "method": "POST",
     "path": "/books/bulk-set-rating",
     "handler": "BookController.bulkSetRating",
-    "permissions": [
-      "library_edit_metadata"
-    ],
+    "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -6588,6 +6697,14 @@
   },
   {
     "method": "GET",
+    "path": "/metadata/story-arcs",
+    "handler": "CatalogController.searchStoryArcs",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
     "path": "/metadata/tags",
     "handler": "CatalogController.searchTags",
     "permissions": [],
@@ -7386,6 +7503,14 @@
     "method": "GET",
     "path": "/reading-history",
     "handler": "ReadingHistoryController.list",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/reading-history/:attemptId",
+    "handler": "ReadingHistoryController.remove",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
@@ -8342,7 +8467,7 @@
     "handler": "UploadSessionController.create",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": true
+    "apiKeyForbidden": false
   },
   {
     "method": "DELETE",
@@ -8350,7 +8475,7 @@
     "handler": "UploadSessionController.cancel",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": true
+    "apiKeyForbidden": false
   },
   {
     "method": "GET",
@@ -8358,7 +8483,7 @@
     "handler": "UploadSessionController.get",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": true
+    "apiKeyForbidden": false
   },
   {
     "method": "POST",
@@ -8374,7 +8499,7 @@
     "handler": "UploadSessionController.complete",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": true
+    "apiKeyForbidden": false
   },
   {
     "method": "GET",
@@ -8382,7 +8507,7 @@
     "handler": "UploadSessionController.capabilities",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": true
+    "apiKeyForbidden": false
   },
   {
     "method": "GET",
@@ -8840,6 +8965,16 @@
     "method": "PUT",
     "path": "/users/:id/content-filters",
     "handler": "UserController.setContentFilters",
+    "permissions": [
+      "manage_users"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/users/:id/kindle-recipients",
+    "handler": "UserController.recentKindleRecipients",
     "permissions": [
       "manage_users"
     ],
