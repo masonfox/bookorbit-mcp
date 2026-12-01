@@ -25,10 +25,10 @@ Every task: verify against the v3.10.0 controller/DTO it touches, add synthetic 
 
 ## 4. Annotations and bookmarks (worker C)
 
-- [ ] 4.1 `create_annotation` and `update_annotation` (DTO bounds, `ANNOTATION_STYLES`, at least one update field). Verify: tests for bodies, empty update refused, 504 unconfirmed.
-- [ ] 4.2 `delete_annotation` (trash), `purge_annotation` (permanent, destructive), `bulk_update_annotations` (`ANNOTATION_BULK_ACTIONS`, 1-500 IDs, restyle rules). Verify: tests for paths, annotations hints, restyle without colour/style refused, colour on `star` refused.
-- [ ] 4.3 `create_bookmark`, `update_bookmark`, `delete_bookmark`. Verify: tests for bodies, empty update refused, 404 refusal without unconfirmed note.
-- [ ] 4.4 `export_annotations` (`md|csv|json` + hub filters, capped); document 4.1-4.4 in `docs/api/annotations.md`. Verify: test for query string and truncation of a >60k export.
+- [x] 4.1 `create_annotation` and `update_annotation` (DTO bounds, `ANNOTATION_STYLES`, at least one update field). Verify: tests for bodies, empty update refused, 504 unconfirmed.
+- [x] 4.2 `delete_annotation` (trash), `purge_annotation` (permanent, destructive), `bulk_update_annotations` (`ANNOTATION_BULK_ACTIONS`, 1-500 IDs, restyle rules). Verify: tests for paths, annotations hints, restyle without colour/style refused, colour on `star` refused.
+- [x] 4.3 `create_bookmark`, `update_bookmark`, `delete_bookmark`. Verify: tests for bodies, empty update refused, 404 refusal without unconfirmed note.
+- [x] 4.4 `export_annotations` (`md|csv|json` + hub filters, capped); document 4.1-4.4 in `docs/api/annotations.md`. Verify: test for query string and truncation of a >60k export.
 
 ## 5. Reading records (worker D)
 
