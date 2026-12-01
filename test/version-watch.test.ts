@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { commitStateFile } from "../scripts/check-bookorbit-version.mts";
+
+// Exercises the version-watch commit against a throwaway local repo (no network).
+
+const STATE = ".bookorbit-version-watch.json";
+
+function git(dir: string, ...args: string[]): string {
+  return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+}
+
+function tempRepo(t: { after: (fn: () => void) => void }): string {
+  const dir = mkdtempSync(join(tmpdir(), "version-watch-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hooks = join(dir, ".test-hooks");
+  mkdirSync(hooks);
+  git(dir, "init", "-q");
+  git(dir, "config", "user.name", "Test");
+  git(dir, "config", "user.email", "test@example.invalid");
+  git(dir, "config", "commit.gpgsign", "false");
+  // Isolate from any global hooks; a test adds its own when it needs one.
+  git(dir, "config", "core.hooksPath", hooks);
+  writeFileSync(join(dir, STATE), '{"lastCheckedAt":null}\n');
+  writeFileSync(join(dir, "other.txt"), "one\n");
+  git(dir, "add", "--", STATE, "other.txt");
+  git(dir, "commit", "-q", "-m", "initial");
+  return dir;
+}
+
+const commitCount = (dir: string) => Number(git(dir, "rev-list", "--count", "HEAD"));
+
+test("only the state file is committed; other staged changes stay staged", (t) => {
+  const dir = tempRepo(t);
+  writeFileSync(join(dir, "other.txt"), "two\n");
+  writeFileSync(join(dir, "unrelated.txt"), "new\n");
+  git(dir, "add", "--", "other.txt", "unrelated.txt");
+  writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
+
+  assert.equal(commitStateFile("chore: state", dir), true);
+  assert.equal(commitCount(dir), 2);
+  assert.deepEqual(git(dir, "show", "--name-only", "--format=", "HEAD").split("\n"), [
+    STATE,
+  ]);
+  assert.deepEqual(git(dir, "diff", "--cached", "--name-only").split("\n").sort(), [
+    "other.txt",
+    "unrelated.txt",
+  ]);
+});
+
+test("an unchanged state file makes no commit", (t) => {
+  const dir = tempRepo(t);
+  assert.equal(commitStateFile("chore: state", dir), false);
+  assert.equal(commitCount(dir), 1);
+});
+
+test("a failing commit throws instead of being reported as success", (t) => {
+  const dir = tempRepo(t);
+  writeFileSync(join(dir, ".test-hooks", "pre-commit"), "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  });
+  writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
+  assert.throws(() => commitStateFile("chore: state", dir));
+  assert.equal(commitCount(dir), 1);
+});
