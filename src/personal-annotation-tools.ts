@@ -3,6 +3,7 @@ import type { BookOrbitClient } from "./bookorbit-client.js";
 import { fail } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_OUTPUT_CAP,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
@@ -53,6 +54,35 @@ const EXPORT_ROW_LIMIT = 5000;
 
 const EXPORT_HINT =
   "The export is longer than this tool returns: narrow it with bookId, status, dateFrom/dateTo, colors, styles, origins, chapter, search, hasNote or needsReview.";
+
+/**
+ * Read an export body as text, stopping once it is longer than `max`
+ * characters: the rest of the stream is cancelled rather than downloaded.
+ * `truncated` means the text read so far exceeds `max` (the full export is
+ * longer still, by an unknown amount).
+ */
+async function readExportText(
+  res: Response,
+  max: number,
+): Promise<{ text: string; truncated: boolean }> {
+  if (!res.body) return { text: "", truncated: false };
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { text: text + decoder.decode(), truncated: false };
+      text += decoder.decode(value, { stream: true });
+      if (text.length > max) {
+        await reader.cancel().catch(() => undefined);
+        return { text, truncated: true };
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export function registerPersonalAnnotationTools(
   server: McpServer,
@@ -330,14 +360,26 @@ export function registerPersonalAnnotationTools(
           if (value !== undefined) params.set(key, String(value));
         const res = await client.adminRead(`/annotations/export?${params}`);
         const contentType = res.headers.get("content-type") ?? "";
-        const text = await res.text();
-        if (!contentType.toLowerCase().startsWith(EXPORT_CONTENT_TYPES[format]))
+        if (!contentType.toLowerCase().startsWith(EXPORT_CONTENT_TYPES[format])) {
+          await res.body?.cancel().catch(() => undefined);
           return fail(
             `BookOrbit answered the ${format} export with content type '${contentType || "none"}' instead of ${EXPORT_CONTENT_TYPES[format]}; nothing usable was returned.`,
           );
+        }
+        const { text, truncated } = await readExportText(res, PERSONAL_OUTPUT_CAP);
         if (text === "")
           return okPersonal({ format, note: "BookOrbit returned an empty export." });
-        return okPersonal(text, { hint: EXPORT_HINT });
+        if (!truncated) return okPersonal(text, { hint: EXPORT_HINT });
+        const note =
+          "\n\n[output truncated] " +
+          JSON.stringify({
+            truncated: true,
+            originalLength: `more than ${text.length} characters`,
+            hint: EXPORT_HINT,
+          });
+        return okPersonal(
+          text.slice(0, Math.max(0, PERSONAL_OUTPUT_CAP - note.length)) + note,
+        );
       }),
   );
 }

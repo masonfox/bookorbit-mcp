@@ -536,7 +536,37 @@ test("export_annotations truncates an export over 60k characters with the origin
   assert.ok(!result.isError);
   assert.ok(text.length <= PERSONAL_OUTPUT_CAP);
   assert.match(text, /\[output truncated\]/);
-  assert.match(text, new RegExp(`"originalLength":${big.length}`));
+  assert.match(text, /"originalLength":"more than \d+ characters"/);
+  assert.match(text, /narrow it with bookId/);
+});
+
+test("export_annotations stops reading a large streamed export at the budget and cancels it", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const chunk = new TextEncoder().encode("- synthetic highlight ".repeat(500)); // 11,000 bytes
+  const h = personalTools(
+    () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulls++;
+            controller.enqueue(chunk);
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/markdown; charset=utf-8" } },
+      ),
+  );
+  const { result, text } = await h.call("export_annotations", { format: "md" });
+  assert.ok(!result.isError);
+  assert.ok(cancelled, "the export stream must be cancelled");
+  assert.ok(pulls < 20, `${pulls} chunks pulled`);
+  assert.ok(text.length <= PERSONAL_OUTPUT_CAP, `${text.length} characters`);
+  assert.match(text, /^- synthetic highlight/);
+  assert.match(text, /\[output truncated\]/);
+  assert.match(text, /"originalLength":"more than \d+ characters"/);
   assert.match(text, /narrow it with bookId/);
 });
 
