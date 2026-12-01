@@ -3,6 +3,7 @@
 ## 1. Baseline
 
 - [x] 1.1 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` on the branch before any change. Verify that all five pass, and record the test count.
+  - Result: lint, typecheck, test (452 pass) and build passed. format:check failed on three version-watch files that predate this change; they were reformatted in aafe929.
 
 ## 2. B1: half-star `set_rating`
 
@@ -29,8 +30,9 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run all five checks (`format:check`, `lint`, `typecheck`, `test`, `build`). Verify that all pass and that the test count rose by the tests added above.
-- [ ] 5.2 Run `node --import tsx scripts/mcp-check.mts` against the built server if a `.env` is present. It must not call any write. Verify that `delete_reading_history_entry` is listed and that `get_book` output includes `ratingExact`. Report the check separately, or record that it was skipped because no live server is configured.
+- [x] 5.1 Run all five checks (`format:check`, `lint`, `typecheck`, `test`, `build`). Verify that all pass and that the test count rose by the tests added above.
+- [x] 5.2 Run `node --import tsx scripts/mcp-check.mts` against the built server if a `.env` is present. It must not call any write. Verify that `delete_reading_history_entry` is listed and that `get_book` output includes `ratingExact`. Report the check separately, or record that it was skipped because no live server is configured.
+  - Result (2026-12-01): skipped. This worktree has no `.env`, so no live BookOrbit server is configured. Offline results: all five checks pass, with 468 tests (baseline 452).
 
 ## Workflow follow-up
 
