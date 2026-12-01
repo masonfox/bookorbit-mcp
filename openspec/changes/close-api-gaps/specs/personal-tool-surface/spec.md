@@ -1,0 +1,67 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the fork's default-mode personal tools (per-user writes and reads on the configured user's own data) are registered, labelled, guarded and bounded, independently of the opt-in admin tools.
+
+## ADDED Requirements
+
+### Requirement: Registered by default
+
+The personal tools SHALL be registered in every configuration, in stdio and HTTP mode alike, without `BOOKORBIT_ADMIN_TOOLS`. Enabling admin tools MUST NOT remove or duplicate them. Server instructions MUST stay unchanged by them.
+
+#### Scenario: Admin off
+
+- **WHEN** the server starts with `BOOKORBIT_ADMIN_TOOLS` unset
+- **THEN** `tools/list` contains every upstream tool and every personal tool, and no admin tool
+
+#### Scenario: Admin on
+
+- **WHEN** the server starts with `BOOKORBIT_ADMIN_TOOLS=true`
+- **THEN** `tools/list` contains every upstream, personal and admin tool exactly once
+
+### Requirement: Write labelling
+
+Every personal tool that changes server state SHALL have a description starting with `WRITE:` and `readOnlyHint: false`. Tools that delete, trash, purge or overwrite data SHALL set `destructiveHint: true`. Personal reads SHALL use read-only annotations, with `openWorldHint` false.
+
+#### Scenario: Purge is destructive
+
+- **WHEN** a client lists the tools
+- **THEN** `purge_annotation` starts with `WRITE:` and has `readOnlyHint: false` and `destructiveHint: true`
+
+#### Scenario: Read is read-only
+
+- **WHEN** a client lists the tools
+- **THEN** `get_smart_scope` has `readOnlyHint: true`
+
+### Requirement: Writes sent once
+
+A personal write SHALL be sent at most once per tool call and never retried. A 5xx, timeout or lost connection after sending MUST produce a tool error saying the outcome is unconfirmed and naming what to check. A 4xx MUST be reported as a refusal without that note. An authentication failure before sending MUST be reported as not applied.
+
+#### Scenario: Unconfirmed write
+
+- **WHEN** `update_annotation` is called and BookOrbit answers 504
+- **THEN** exactly one PATCH was sent and the error says the outcome is unconfirmed and how to check it
+
+#### Scenario: Refusal
+
+- **WHEN** `delete_bookmark` is called and BookOrbit answers 404
+- **THEN** the tool returns an error with BookOrbit's message and no unconfirmed note
+
+### Requirement: Input validated before sending
+
+Personal tools SHALL validate IDs as positive integers and enforce the upstream DTO bounds (string lengths, enum values, array sizes) before sending. Invalid input MUST be rejected without any request.
+
+#### Scenario: Too many IDs
+
+- **WHEN** `manage_book_requests` is called with 101 request IDs
+- **THEN** the call is rejected and no request is sent
+
+### Requirement: Bounded output
+
+Personal tool output SHALL stay at or under about 60,000 characters. A longer result MUST be truncated with a note giving the original length and how to narrow the request.
+
+#### Scenario: Large export
+
+- **WHEN** `export_annotations` returns more than 60,000 characters
+- **THEN** the output is truncated and says so, with the original length
