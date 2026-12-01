@@ -88,6 +88,19 @@ test("api_get on /books/42 matches GET /books/:id without a warning", async () =
   assert.doesNotMatch(text, /not found in the BookOrbit/);
 });
 
+test("api_get on an EPUB resource path matches the trailing-* route without a warning", async () => {
+  const h = ok();
+  const { result, data, text } = await h.call("api_get", {
+    path: "/epub/42/file/OEBPS/ch1.xhtml",
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(paths(h), ["GET /epub/42/file/OEBPS/ch1.xhtml"]);
+  const out = data as Record<string, unknown>;
+  assert.equal((out.route as { path: string }).path, "/epub/:bookId/file/*");
+  assert.equal(out.warning, undefined);
+  assert.doesNotMatch(text, /not found in the BookOrbit/);
+});
+
 test("api_get sends an uncatalogued path with the not-in-catalog warning", async () => {
   const h = ok();
   const { result, data } = await h.call("api_get", { path: "/does-not-exist" });

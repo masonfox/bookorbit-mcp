@@ -5,6 +5,7 @@ import {
   checkPath,
   findRoute,
   matchRoutes,
+  matchRoutesIn,
   searchRoutes,
   type PathCheck,
 } from "../src/admin-routes.js";
@@ -77,6 +78,50 @@ test("findRoute matches :param segments and prefers literal segments", () => {
     matchRoutes("GET", "/BOOKS/42").length > 0,
     "literal segments are case-insensitive",
   );
+});
+
+test("a trailing * matches one or more remaining segments", () => {
+  assert.equal(
+    findRoute("GET", "/epub/42/file/OEBPS/ch1.xhtml")?.path,
+    "/epub/:bookId/file/*",
+  );
+  assert.equal(findRoute("GET", "/epub/42/file/ch1.xhtml")?.path, "/epub/:bookId/file/*");
+  assert.equal(
+    findRoute("GET", "/epub/42/media-overlay/file/OEBPS/smil/ch1.smil")?.path,
+    "/epub/:bookId/media-overlay/file/*",
+  );
+  // The wildcard needs at least one segment.
+  assert.ok(
+    !matchRoutes("GET", "/epub/42/file").some((r) => r.path === "/epub/:bookId/file/*"),
+  );
+  assert.ok(
+    !matchRoutes("GET", "/epub/42/file/").some((r) => r.path === "/epub/:bookId/file/*"),
+  );
+  const check = allowed(checkPath("GET", "/epub/42/file/OEBPS/ch1.xhtml"));
+  assert.equal(check.route?.path, "/epub/:bookId/file/*");
+  assert.equal(check.warning, undefined);
+});
+
+test("a trailing * ranks below literal and :param segments", () => {
+  const route = (path: string) => ({
+    method: "GET",
+    path,
+    handler: `Synthetic.${path}`,
+    permissions: [],
+    readKeySafe: false,
+    apiKeyForbidden: false,
+  });
+  const synthetic = [
+    route("/files/*"),
+    route("/files/:name"),
+    route("/files/readme"),
+    route("/files/:name/*"),
+  ];
+  const order = (path: string) =>
+    matchRoutesIn(synthetic, "GET", path).map((r) => r.path);
+  assert.deepEqual(order("/files/readme"), ["/files/readme", "/files/:name", "/files/*"]);
+  assert.deepEqual(order("/files/a/b"), ["/files/:name/*", "/files/*"]);
+  assert.deepEqual(order("/files"), []);
 });
 
 test("checkPath allows a catalogued param route without a warning", () => {
