@@ -101,3 +101,36 @@ export const deleteSmartScopeInputShape = {
     "A smart scope you own (or any, as a superuser), from list_smart_scopes.",
   ),
 };
+
+/** SmartScopeOrderItem / CollectionOrderItem: `id` int >= 1, `displayOrder` int >= 0. */
+const displayOrder = z
+  .number()
+  .int()
+  .min(0)
+  .describe("New position; lower comes first (ties sort by name).");
+
+/** ReorderSmartScopesDto: `order` non-empty, IDs unique (checked in the handler). */
+export const reorderSmartScopesInputShape = {
+  order: z
+    .array(z.object({ scopeId, displayOrder }).strict())
+    .min(1)
+    .describe(
+      "Smart scopes you own, each with its new displayOrder; IDs must be unique. Scopes you leave out keep their current displayOrder.",
+    ),
+};
+
+const collectionId = z
+  .number()
+  .int()
+  .positive()
+  .describe("A collection you own, from list_collections.");
+
+/** ReorderCollectionsDto: `order` non-empty; the service refuses duplicate IDs (checked in the handler). */
+export const reorderCollectionsInputShape = {
+  order: z
+    .array(z.object({ collectionId, displayOrder }).strict())
+    .min(1)
+    .describe(
+      "Collections you own, each with its new displayOrder; IDs must be unique. Collections you leave out keep their current displayOrder.",
+    ),
+};

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_IDEMPOTENT_WRITE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
@@ -286,4 +287,120 @@ test("delete_smart_scope: 504 is unconfirmed, 404 is a plain refusal", async () 
   assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
   await assert.rejects(r.call("delete_smart_scope", { scopeId: -1 }));
   assert.equal(r.requests.length, 1);
+});
+
+// ---- 6.3 reorder ----
+
+test("reorder tools are idempotent WRITE: tools", () => {
+  const h = personalTools(() => json({}));
+  for (const name of ["reorder_smart_scopes", "reorder_collections"]) {
+    const cfg = h.configs.get(name)!;
+    assert.match(cfg.description!, /^WRITE:/, name);
+    assert.deepEqual(cfg.annotations, PERSONAL_IDEMPOTENT_WRITE_ANNOTATIONS, name);
+  }
+});
+
+test("reorder_smart_scopes POSTs { order: [{ id, displayOrder }] }", async () => {
+  const h = personalTools(() => new Response(null, { status: 204 }));
+  const { result, data } = await h.call("reorder_smart_scopes", {
+    order: [
+      { scopeId: 4, displayOrder: 0 },
+      { scopeId: 2, displayOrder: 1 },
+    ],
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/smart-scopes/reorder");
+  assert.deepEqual(h.requests[0].body, {
+    order: [
+      { id: 4, displayOrder: 0 },
+      { id: 2, displayOrder: 1 },
+    ],
+  });
+  assert.equal((data as { httpStatus: number }).httpStatus, 204);
+});
+
+test("reorder_collections POSTs { order: [{ id, displayOrder }] }", async () => {
+  const h = personalTools(() => new Response(null, { status: 204 }));
+  const { result } = await h.call("reorder_collections", {
+    order: [{ collectionId: 7, displayOrder: 3 }],
+  });
+  assert.equal(result.isError, undefined);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].method, "POST");
+  assert.equal(h.requests[0].path, "/collections/reorder");
+  assert.deepEqual(h.requests[0].body, { order: [{ id: 7, displayOrder: 3 }] });
+});
+
+test("reorder tools refuse duplicate IDs and bad entries before sending", async () => {
+  const h = personalTools(() => new Response(null, { status: 204 }));
+  const dupScopes = await h.call("reorder_smart_scopes", {
+    order: [
+      { scopeId: 4, displayOrder: 0 },
+      { scopeId: 4, displayOrder: 1 },
+    ],
+  });
+  assert.equal(dupScopes.result.isError, true);
+  assert.match(dupScopes.text, /repeated: 4/);
+  assert.match(dupScopes.text, /No request was sent/);
+  const dupCollections = await h.call("reorder_collections", {
+    order: [
+      { collectionId: 1, displayOrder: 0 },
+      { collectionId: 2, displayOrder: 1 },
+      { collectionId: 1, displayOrder: 2 },
+    ],
+  });
+  assert.equal(dupCollections.result.isError, true);
+  assert.match(dupCollections.text, /repeated: 1/);
+  for (const order of [
+    [],
+    [{ collectionId: 1, displayOrder: -1 }],
+    [{ collectionId: 0, displayOrder: 0 }],
+    [{ collectionId: 1, displayOrder: 0.5 }],
+    [{ id: 1, displayOrder: 0 }],
+  ])
+    await assert.rejects(h.call("reorder_collections", { order }), JSON.stringify(order));
+  assert.equal(h.requests.length, 0);
+});
+
+test("reorder_smart_scopes: 504 is unconfirmed; 403 warns of a partial save", async () => {
+  const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
+  const { text } = await h.call("reorder_smart_scopes", {
+    order: [{ scopeId: 4, displayOrder: 0 }],
+  });
+  assert.match(text, /Outcome unconfirmed/);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() =>
+    json({ message: "Cannot reorder one or more smartScopes" }, 403),
+  );
+  const refused = await r.call("reorder_smart_scopes", {
+    order: [{ scopeId: 4, displayOrder: 0 }],
+  });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.text, /Cannot reorder/);
+  assert.match(refused.text, /not atomic/);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed/);
+  assert.equal(r.requests.length, 1);
+});
+
+test("reorder_collections: 504 is unconfirmed, 403 is a plain refusal", async () => {
+  const h = personalTools(() => json({ message: "Gateway Timeout" }, 504));
+  const { text } = await h.call("reorder_collections", {
+    order: [{ collectionId: 7, displayOrder: 0 }],
+  });
+  assert.match(text, /Outcome unconfirmed/);
+  assert.match(text, /list_collections/);
+  assert.equal(h.requests.length, 1);
+
+  const r = personalTools(() =>
+    json({ message: "Cannot reorder one or more collections" }, 403),
+  );
+  const refused = await r.call("reorder_collections", {
+    order: [{ collectionId: 7, displayOrder: 0 }],
+  });
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.text, /Cannot reorder/);
+  assert.doesNotMatch(refused.text, /Outcome unconfirmed|not atomic/);
 });

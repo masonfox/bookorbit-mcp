@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
+import {
+  BookOrbitError,
+  readResponseBody,
+  type BookOrbitClient,
+} from "./bookorbit-client.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
+  PERSONAL_IDEMPOTENT_WRITE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
   PERSONAL_WRITE_ANNOTATIONS,
@@ -13,9 +18,11 @@ import {
   createSmartScopeInputShape,
   deleteSmartScopeInputShape,
   getSmartScopeInputShape,
+  reorderCollectionsInputShape,
+  reorderSmartScopesInputShape,
   updateSmartScopeInputShape,
 } from "./personal-shelf-schema.js";
-import { guard } from "./tool-utils.js";
+import { errorText, fail, guard } from "./tool-utils.js";
 
 /** Drop undefined entries, so only the fields the caller supplied are sent (the DTOs forbid extras). */
 function definedFields(fields: Record<string, unknown>): Record<string, unknown> {
@@ -26,6 +33,23 @@ const CHECK_SCOPES = "check the scope list with list_smart_scopes (or get_smart_
 const DUPLICATE_NAME_NOTE =
   "BookOrbit does not translate a duplicate name (unique per owner) into a clean refusal; " +
   "it fails with a server error, reported as unconfirmed.";
+
+/** IDs that appear more than once, in first-seen order. */
+function duplicateIds(ids: readonly number[]): number[] {
+  const seen = new Set<number>();
+  const dupes = new Set<number>();
+  for (const id of ids) (seen.has(id) ? dupes : seen).add(id);
+  return [...dupes];
+}
+
+/**
+ * BookOrbit's smart-scope reorder is not atomic: it commits the rows it could
+ * update (scopes you own) and only then answers 403 when the count differs.
+ */
+const SCOPE_REORDER_PARTIAL_NOTE =
+  "If BookOrbit refused because an ID is not a smart scope you own, it still saved the new " +
+  "displayOrder of the listed scopes you do own (its smart-scope reorder is not atomic). " +
+  "Check the order with list_smart_scopes before trying again.";
 
 /** Fork: personal tools for smart-scope management and collection ordering/membership (P2.5) (tasks 6.1-6.4 of close-api-gaps). */
 export function registerPersonalShelfTools(
@@ -132,5 +156,92 @@ export function registerPersonalShelfTools(
         );
         return okPersonal({ httpStatus, deleted: true, scopeId });
       }, CHECK_SCOPES),
+  );
+
+  server.registerTool(
+    "reorder_smart_scopes",
+    {
+      title: "Reorder smart scopes",
+      annotations: PERSONAL_IDEMPOTENT_WRITE_ANNOTATIONS,
+      description:
+        "WRITE: set the displayOrder of your own smart scopes (POST /smart-scopes/reorder). " +
+        "A partial list is allowed: unlisted scopes keep their displayOrder (lists sort by " +
+        "displayOrder, then name). IDs must be unique. Not atomic: if any ID is not a scope " +
+        "you own, BookOrbit answers 403 but keeps the changes to the scopes you do own. " +
+        "Sent once, never retried.",
+      inputSchema: reorderSmartScopesInputShape,
+    },
+    async ({ order }) => {
+      const dupes = duplicateIds(order.map((item) => item.scopeId));
+      if (dupes.length > 0)
+        return refuseInput(
+          `Each scopeId may appear once; repeated: ${dupes.join(", ")}.`,
+        );
+      const body = {
+        order: order.map((item) => ({
+          id: item.scopeId,
+          displayOrder: item.displayOrder,
+        })),
+      };
+      return personalWriteGuard(async () => {
+        try {
+          const { httpStatus } = await client.adminWrite(
+            "/smart-scopes/reorder",
+            "POST",
+            body,
+            "the smart-scope reorder",
+          );
+          return okPersonal({
+            httpStatus,
+            reordered: body.order.length,
+            order: body.order,
+          });
+        } catch (error) {
+          if (error instanceof BookOrbitError && error.status === 403)
+            return fail(`${errorText(error)}\n${SCOPE_REORDER_PARTIAL_NOTE}`);
+          throw error;
+        }
+      }, "check the order with list_smart_scopes");
+    },
+  );
+
+  server.registerTool(
+    "reorder_collections",
+    {
+      title: "Reorder collections",
+      annotations: PERSONAL_IDEMPOTENT_WRITE_ANNOTATIONS,
+      description:
+        "WRITE: set the displayOrder of your own collections (POST /collections/reorder). " +
+        "A partial list is allowed: unlisted collections keep their displayOrder (lists sort " +
+        "by displayOrder, then name). IDs must be unique. All or nothing: if any ID is not a " +
+        "collection you own, BookOrbit changes none and answers 403. Sent once, never retried.",
+      inputSchema: reorderCollectionsInputShape,
+    },
+    async ({ order }) => {
+      const dupes = duplicateIds(order.map((item) => item.collectionId));
+      if (dupes.length > 0)
+        return refuseInput(
+          `Each collectionId may appear once; repeated: ${dupes.join(", ")}.`,
+        );
+      const body = {
+        order: order.map((item) => ({
+          id: item.collectionId,
+          displayOrder: item.displayOrder,
+        })),
+      };
+      return personalWriteGuard(async () => {
+        const { httpStatus } = await client.adminWrite(
+          "/collections/reorder",
+          "POST",
+          body,
+          "the collection reorder",
+        );
+        return okPersonal({
+          httpStatus,
+          reordered: body.order.length,
+          order: body.order,
+        });
+      }, "check the order with list_collections");
+    },
   );
 }
