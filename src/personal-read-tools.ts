@@ -39,6 +39,33 @@ export const achievementsInputShape = {
     ),
 };
 
+/** `GET /metadata-fetch/providers` (book; optional `bookId` never sent) or `GET /authors/metadata/providers`. */
+export const metadataProvidersInputShape = {
+  kind: z
+    .enum(["book", "author"])
+    .describe(
+      "book: providers for search_requestable_books. author: providers for search_author_metadata.",
+    ),
+};
+
+/** `AudiobookController` GETs under `/audiobooks/:bookId/`; asset content is never read. */
+export const AUDIOBOOK_STATE_KINDS = ["bookmarks", "playback-state", "manifest"] as const;
+
+export const audiobookStateInputShape = {
+  bookId: z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      "An audiobook's book ID from search_library, search_books, query_books or a list_* tool.",
+    ),
+  kind: z
+    .enum(AUDIOBOOK_STATE_KINDS)
+    .describe(
+      "bookmarks: your audiobook bookmarks. playback-state: where you are listening. manifest: the book's tracks and chapters.",
+    ),
+};
+
 async function getJson(client: BookOrbitClient, path: string): Promise<unknown> {
   return readResponseBody(await client.adminRead(path));
 }
@@ -121,5 +148,56 @@ export function registerPersonalReadTools(
     },
     async () =>
       guard(async () => okPersonal({ counts: await getJson(client, "/browse-counts") })),
+  );
+
+  server.registerTool(
+    "list_metadata_providers",
+    {
+      title: "List metadata providers",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "The metadata providers this server offers for searches, each with its key and label (book providers are the enabled ones). kind book (GET /metadata-fetch/providers): these keys are the valid providers values for search_requestable_books. " +
+        "kind author (GET /authors/metadata/providers): these keys are the valid providers values for search_author_metadata (comma-separated there). " +
+        "Lists configuration only; no provider is contacted.",
+      inputSchema: metadataProvidersInputShape,
+    },
+    async ({ kind }) =>
+      guard(async () =>
+        okPersonal({
+          kind,
+          providers: await getJson(
+            client,
+            kind === "author"
+              ? "/authors/metadata/providers"
+              : "/metadata-fetch/providers",
+          ),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "get_audiobook_state",
+    {
+      title: "Get audiobook state",
+      annotations: PERSONAL_READ_ANNOTATIONS,
+      description:
+        "Your listening state for one audiobook (GET /audiobooks/{bookId}/{kind}). bookmarks: your audiobook bookmarks (position, chapter, title, note). " +
+        "playback-state: your current track (assetId), position, percentage and completion, or null when you have not started. " +
+        "manifest: the book's tracks (asset ID, file ID, format, duration, size) and chapters with total duration. " +
+        "Listening state and track metadata only; never audio content. BookOrbit answers 404 for playback-state and manifest when the book has no audio files.",
+      inputSchema: audiobookStateInputShape,
+    },
+    async ({ bookId, kind }) =>
+      guard(async () => {
+        const state = await getJson(client, `/audiobooks/${bookId}/${kind}`);
+        return okPersonal({
+          bookId,
+          kind,
+          state,
+          ...(state === null && kind === "playback-state"
+            ? { note: "No playback state saved: you have not started this audiobook." }
+            : {}),
+        });
+      }),
   );
 }
