@@ -5,13 +5,14 @@ import {
   readResponseBody,
   type BookOrbitClient,
 } from "./bookorbit-client.js";
-import { errorText, fail, guard } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
   PERSONAL_OUTPUT_CAP,
   PERSONAL_READ_ANNOTATIONS,
   okPersonal,
+  personalError,
+  personalReadGuard,
   personalWriteGuard,
 } from "./personal-common.js";
 
@@ -317,8 +318,7 @@ export function registerPersonalRequestTools(
           );
         } catch (error) {
           if (isFinishedBeforeCancel(error))
-            return fail(`${errorText(error)}
-${finishedBeforeCancelNote(requestId)}`);
+            return personalError(error, `\n${finishedBeforeCancelNote(requestId)}`);
           throw error;
         }
         return okPersonal({
@@ -342,7 +342,7 @@ ${finishedBeforeCancelNote(requestId)}`);
       inputSchema: {},
     },
     async () =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const body = await readResponseBody(
           await client.adminRead("/book-requests/source-status"),
         );

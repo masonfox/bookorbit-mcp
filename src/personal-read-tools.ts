@@ -1,8 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
-import { guard } from "./tool-utils.js";
-import { PERSONAL_READ_ANNOTATIONS, okPersonal } from "./personal-common.js";
+
+import {
+  PERSONAL_READ_ANNOTATIONS,
+  okPersonal,
+  personalReadGuard,
+} from "./personal-common.js";
 
 /**
  * Fork: personal tools for account reads: notifications, achievements, browse
@@ -86,7 +90,7 @@ export function registerPersonalReadTools(
       inputSchema: listNotificationsInputShape,
     },
     async ({ page, pageSize }) =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const offset = (page - 1) * pageSize;
         const list = await getJson(
           client,
@@ -126,7 +130,7 @@ export function registerPersonalReadTools(
       inputSchema: achievementsInputShape,
     },
     async ({ kind }) =>
-      guard(async () =>
+      personalReadGuard(async () =>
         okPersonal({
           kind,
           achievements: await getJson(
@@ -147,7 +151,9 @@ export function registerPersonalReadTools(
       inputSchema: {},
     },
     async () =>
-      guard(async () => okPersonal({ counts: await getJson(client, "/browse-counts") })),
+      personalReadGuard(async () =>
+        okPersonal({ counts: await getJson(client, "/browse-counts") }),
+      ),
   );
 
   server.registerTool(
@@ -162,7 +168,7 @@ export function registerPersonalReadTools(
       inputSchema: metadataProvidersInputShape,
     },
     async ({ kind }) =>
-      guard(async () =>
+      personalReadGuard(async () =>
         okPersonal({
           kind,
           providers: await getJson(
@@ -188,7 +194,7 @@ export function registerPersonalReadTools(
       inputSchema: audiobookStateInputShape,
     },
     async ({ bookId, kind }) =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const state = await getJson(client, `/audiobooks/${bookId}/${kind}`);
         return okPersonal({
           bookId,

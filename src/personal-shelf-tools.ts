@@ -12,6 +12,8 @@ import {
   PERSONAL_WRITE_ANNOTATIONS,
   definedFields,
   okPersonal,
+  personalError,
+  personalReadGuard,
   personalWriteGuard,
   refuseInput,
 } from "./personal-common.js";
@@ -24,7 +26,6 @@ import {
   reorderSmartScopesInputShape,
   updateSmartScopeInputShape,
 } from "./personal-shelf-schema.js";
-import { errorText, fail, guard } from "./tool-utils.js";
 
 const CHECK_SCOPES = "check the scope list with list_smart_scopes (or get_smart_scope)";
 const DUPLICATE_NAME_NOTE =
@@ -68,7 +69,7 @@ export function registerPersonalShelfTools(
       inputSchema: getSmartScopeInputShape,
     },
     async ({ scopeId }) =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const res = await client.adminRead(`/smart-scopes/${scopeId}`);
         return okPersonal({ scope: await readResponseBody(res) });
       }),
@@ -195,7 +196,7 @@ export function registerPersonalShelfTools(
           });
         } catch (error) {
           if (error instanceof BookOrbitError && error.status === 403)
-            return fail(`${errorText(error)}\n${SCOPE_REORDER_PARTIAL_NOTE}`);
+            return personalError(error, `\n${SCOPE_REORDER_PARTIAL_NOTE}`);
           throw error;
         }
       }, "check the order with list_smart_scopes");
@@ -255,7 +256,7 @@ export function registerPersonalShelfTools(
       inputSchema: collectionMembershipInputShape,
     },
     async ({ bookIds }) =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const ids = [...new Set(bookIds)];
         // The controller's parseBookIdsQuery splits one comma-separated value (a repeated key fails).
         const res = await client.adminRead(`/collections?bookIds=${ids.join(",")}`);

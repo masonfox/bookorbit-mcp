@@ -4,11 +4,11 @@ import {
   ADMIN_OUTPUT_CAP,
   ADMIN_OVERWRITE_ANNOTATIONS,
   ADMIN_WRITE_ANNOTATIONS,
-  adminWriteGuard,
   capText,
   okCapped,
+  writeGuardNote,
 } from "./admin-tools.js";
-import { READ_ONLY_ANNOTATIONS, fail, type ToolResult } from "./tool-utils.js";
+import { READ_ONLY_ANNOTATIONS, errorText, fail, type ToolResult } from "./tool-utils.js";
 
 /**
  * Fork: conventions shared by the personal tool groups (openspec change
@@ -44,15 +44,73 @@ export const okPersonal = okCapped;
 export { capText };
 
 /**
+ * A tool error's text within `PERSONAL_OUTPUT_CAP`: `errorText(error)` then
+ * `guidance` (not-applied, unconfirmed or partial-outcome notes, with their
+ * own leading newline). When too long, only the error's message is shortened;
+ * the status, path, remediation hint and guidance stay whole.
+ */
+export function personalErrorText(error: unknown, guidance = ""): string {
+  const text = errorText(error);
+  if (text.length + guidance.length <= PERSONAL_OUTPUT_CAP) return text + guidance;
+  const message = error instanceof Error ? error.message : "";
+  const at = message ? text.indexOf(message) : -1;
+  const marker = ` … [message truncated from ${(at >= 0 ? message : text).length} characters]`;
+  if (at >= 0) {
+    const budget =
+      PERSONAL_OUTPUT_CAP -
+      (text.length - message.length) -
+      guidance.length -
+      marker.length;
+    if (budget > 0)
+      return (
+        text.slice(0, at) +
+        message.slice(0, budget) +
+        marker +
+        text.slice(at + message.length) +
+        guidance
+      );
+  }
+  return (
+    text.slice(0, Math.max(0, PERSONAL_OUTPUT_CAP - guidance.length - marker.length)) +
+    marker +
+    guidance
+  );
+}
+
+/** `fail()` with `personalErrorText`: the capped error, then its guidance whole. */
+export function personalError(error: unknown, guidance = ""): ToolResult {
+  return fail(personalErrorText(error, guidance));
+}
+
+/** Run a personal read handler: errors become capped tool errors (see `personalErrorText`). */
+export async function personalReadGuard(
+  fn: () => Promise<ToolResult>,
+): Promise<ToolResult> {
+  try {
+    return await fn();
+  } catch (error) {
+    return personalError(error);
+  }
+}
+
+/**
  * Run a personal write handler: errors become tool errors; a 5xx, timeout or
  * lost connection after sending adds an unconfirmed-outcome note naming
  * `check` (what to inspect before trying again). A 4xx is a refusal and a
- * failed login is "not applied". Never retries. Same semantics as admin writes.
+ * failed login is "not applied". Never retries. Same semantics as admin
+ * writes (`adminWriteGuard`), with the error text capped by
+ * `personalErrorText` so the note at the end survives.
  */
-export const personalWriteGuard: (
+export async function personalWriteGuard(
   fn: () => Promise<ToolResult>,
   check: string,
-) => Promise<ToolResult> = adminWriteGuard;
+): Promise<ToolResult> {
+  try {
+    return await fn();
+  } catch (error) {
+    return personalError(error, writeGuardNote(error, check));
+  }
+}
 
 /**
  * Copy the keys whose value is not `undefined`, keeping `null`, `false` and

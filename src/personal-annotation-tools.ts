@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { BookOrbitClient } from "./bookorbit-client.js";
-import { fail, guard } from "./tool-utils.js";
+import { fail } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_READ_ANNOTATIONS,
@@ -8,6 +8,7 @@ import {
   PERSONAL_WRITE_ANNOTATIONS,
   definedFields,
   okPersonal,
+  personalReadGuard,
   personalWriteGuard,
   refuseInput,
 } from "./personal-common.js";
@@ -317,7 +318,7 @@ export function registerPersonalAnnotationTools(
       inputSchema: exportAnnotationsInputShape,
     },
     async ({ format, colors, styles, origins, ...filters }) =>
-      guard(async () => {
+      personalReadGuard(async () => {
         const params = new URLSearchParams({ format });
         const query = {
           ...filters,
