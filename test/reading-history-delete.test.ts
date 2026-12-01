@@ -61,9 +61,10 @@ test("a 404 is explained with the null-bookId rule and not retried", async () =>
 });
 
 test("an unconfirmed delete is reported once and points to get_reading_history", async () => {
-  for (const reply of [502, 503, 504, "network"] as const) {
+  for (const reply of [502, 503, 504, "network", "timeout"] as const) {
     const { client, requests } = recordingClient(() => {
       if (reply === "network") throw new TypeError("connection lost");
+      if (reply === "timeout") throw new DOMException("timed out", "TimeoutError");
       return json({ message: "gateway" }, reply);
     });
     const out = await tools(client).call("delete_reading_history_entry", {
