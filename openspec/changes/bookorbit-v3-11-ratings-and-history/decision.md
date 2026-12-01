@@ -36,3 +36,39 @@ The tasks have concrete verification steps, the edits to upstream files stay ins
 - `ratingExact` is a resolved value, not a raw passthrough. List items emit rating fields only when BookOrbit's item has a `rating` key, so nothing is misreported as unrated.
 - The delete tool does no pre-flight read, because there is no get-by-attempt route and BookOrbit's predicate is authoritative. The tool is idempotent in effect but is never retried.
 - The fork drifts slightly further from upstream. This is mitigated by fenced `// ---- fork: BookOrbit v3.11 ----` blocks.
+
+## Phase 5 discuss-tier decisions
+
+Date: 2026-12-01. Source: multi-review run `mr-20261201-1702` (triage items 12–16, verdicts A, B-redirect, M, N and L). The decisions were made by the implementer (Claude) under the dev coordinator's standing rule for this phase. Prefer fixing the spec, docs, metadata or wording so they accurately describe existing, pre-existing or correctly scoped behavior, rather than touching shared or upstream code paths (such as `authFetch` or redirect handling) that are out of scope and used by every other write. Change code only when this change itself introduced the defect and the fix is small and local to files it already touches. The autofix tiers had already settled at 476/476 tests.
+
+### 1. Password-login 401 replay on `DELETE /reading-history/:id` (security-1, correctness-1, spec-conventions-1)
+
+**Finding.** `deleteReadingHistoryEntry` → `sendWrite` → `authFetch`. With password login, a 401 is followed by re-authentication and one re-send of the same request, which conflicts with the cleanup spec's literal "exactly one DELETE".
+**Options.** (1) Clarify the spec and docs: a single re-send after a 401 and a successful re-login is not a retry. (2) Add a `noAuthReplay` opt-out to the shared auth path. (3) Defer as a cross-cutting follow-up.
+**Decision: option 1, no code change.** The verifier confirmed the behavior is pre-existing: `setRating` and `deleteCollection` used the same path on `main`. `authFetch` serves every authenticated request. A 401 comes from BookOrbit's authentication guard before the route runs, so the first request was not applied, and `WriteNotSentError` already encodes that assumption. Option 2 would change the shared auth path for one tool and leave the other writes inconsistent, which the rule excludes. The spec now defines "exactly one request" as attempts at the write, adds a password-login 401 scenario, and the README, `docs/api/README.md` and `docs/api/reading-history.md` describe the re-send. Commit `5ce795d`. If the project later wants no replay for any write, that is a cross-cutting change covering all writes, not this tool alone.
+
+### 2. Fetch follows redirects for writes (security-2, redirect part)
+
+**Finding.** `rawFetch` uses fetch's default `redirect: "follow"`. A 303 turns the DELETE into a GET, and a 307 or 308 re-sends the DELETE to the target.
+**Options.** (a) Set `redirect: "manual"` for this write, or for all writes, in the shared transport. (b) Document the behavior.
+**Decision: (b), docs only.** The verifier confirmed this is pre-existing transport behavior shared by every request on `main`, and found no evidence that BookOrbit redirects API routes. The part this change introduced, reporting `removed: true` after any 2xx, was already fixed in tier 2 (`5dc7885`): only a 204 confirms removal, so a 303 redirect that ends at a 200 page is reported as unconfirmed. The remaining case is a 307/308 proxy that forwards the DELETE and gets a 204, which `docs/api/reading-history.md` and `docs/api/README.md` now describe, with the advice to set `BOOKORBIT_URL` to the final origin. Commit `8547afb`. A `redirect: "manual"` policy would belong in a follow-up covering every write.
+
+### 3. Route catalog labelled v3.10.0 while the committed catalog is v3.11.0 (spec-conventions-8, maintainability-3)
+
+**Finding.** `d7ba12e` (the coverage audit, on this branch) regenerated `src/admin-routes.json` from v3.11.0, but `ROUTE_CATALOG_VERSION`, the README `list_api_routes` row and the CLAUDE.md regeneration command still said v3.10.0. Following the CLAUDE.md command would also have overwritten the catalog with the older route set.
+**Decision: fix the label and instructions.** This is metadata that this branch made inaccurate, so the fix belongs here, and it touches only fork-owned files plus docs. No test pins the version string. `ROUTE_CATALOG_VERSION` is now `v3.11.0` (it feeds `list_api_routes`' `catalogVersion` and the refusal and warning text). The README row and regeneration note and the CLAUDE.md command now name v3.11.0. The design non-goal and the tasks follow-up now record that the catalog and the version-watch tracked version already moved in `d7ba12e`. The remaining baseline retarget (the "targets v3.10.0" wording and the v3.10.0-pinned admin DTO values in `src/admin-schema.ts`) stays a follow-up, as the original decision intended. That decision's "Key assumptions" bullet above is superseded on these two points. Commit `47f1663`.
+
+### 4. `tools/list` drops the half-star step constraint (maintainability-1)
+
+**Finding.** The SDK's Zod-to-JSON-Schema converter drops `.refine`, so `set_rating`'s published schema shows a 0.5–5 range with no step. The verifier confirmed that `multipleOf(0.5)` would be emitted.
+**Options.** (a) Switch to `multipleOf(0.5)` or a literal union. (b) Keep the schema and document the gap.
+**Decision: (b).** Design decision 1 explicitly considered and rejected both `multipleOf(0.5)` (edge cases) and a literal `z.union` (worse error text). Overriding that recorded design choice is not a review autofix, and the rule favors accurate documentation. The step is stated in the field description and enforced before sending, so an off-step value never reaches BookOrbit. Design decision 1 now records the `tools/list` consequence as accepted, and `docs/api/reading-state-writes.md` mentions it. Commit `6bacd2b`. Revisit only if a client is found to rely solely on the JSON Schema.
+
+### 5. Task 2.4's literal grep check fails (spec-conventions-5)
+
+**Finding.** Task 2.4 requires no rating-related `library_edit_metadata` match, but three docs mention the permission. Each one correctly says v3.11 removed the gate.
+**Decision: amend the task wording.** The functional requirement, that no doc says rating needs the permission, is met, and the historical mention helps v3.10 users. The acceptance check now allows mentions that the gate was removed, with a Phase 5 note listing the three matches. Commit `14ee232`.
+
+### Outcome
+
+All five were resolved with spec, docs or metadata changes. The only source edit is a version-label string constant in a fork-owned file. No shared or upstream code path changed, and no tested external behavior changed. Follow-ups, if wanted, are a project-wide no-auth-replay and no-redirect policy for every write, and the remaining v3.11.0 baseline retarget.
