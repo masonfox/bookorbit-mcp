@@ -364,8 +364,8 @@ function groupSchema(depth: number): z.ZodType<GroupRule> {
     .strict() as z.ZodType<GroupRule>;
 }
 
-const filterSchema = groupSchema(5);
-const sortSchema = z
+export const filterSchema = groupSchema(5);
+export const sortSchema = z
   .array(
     z
       .object({
