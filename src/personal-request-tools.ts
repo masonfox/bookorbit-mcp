@@ -1,7 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { readResponseBody, type BookOrbitClient } from "./bookorbit-client.js";
-import { guard } from "./tool-utils.js";
+import {
+  BookOrbitError,
+  readResponseBody,
+  type BookOrbitClient,
+} from "./bookorbit-client.js";
+import { errorText, fail, guard } from "./tool-utils.js";
 import {
   PERSONAL_DESTRUCTIVE_ANNOTATIONS,
   PERSONAL_OVERWRITE_ANNOTATIONS,
@@ -18,6 +22,27 @@ import {
  * (controller-level `@RequirePermission`); none is `@RequireAppAttest` or
  * interactive-only.
  */
+
+/**
+ * BookOrbit's 400 when the transfer finished before it could be stopped
+ * (book-request.service.ts `cancelDownload`, v3.10.0; no errorCode). It is
+ * raised after `removeAttempt` already detached the download and removed its
+ * working files, so unlike other 4xx answers it is not a clean refusal.
+ */
+function isFinishedBeforeCancel(error: unknown): boolean {
+  return (
+    error instanceof BookOrbitError &&
+    error.status === 400 &&
+    /finished before it could be cancelled/i.test(error.message)
+  );
+}
+
+function finishedBeforeCancelNote(requestId: number): string {
+  return (
+    "Partial outcome: the download finished before BookOrbit could cancel it, but BookOrbit may already have detached it and removed its working files; the request's status was left unchanged. " +
+    `Check the request with get_book_request (requestId ${requestId}) before acting again.`
+  );
+}
 
 // ---- input shapes ----
 
@@ -250,12 +275,20 @@ export function registerPersonalRequestTools(
     },
     async ({ requestId, downloadId }) =>
       personalWriteGuard(async () => {
-        const result = await client.adminWrite(
-          `/book-requests/${requestId}/downloads/${downloadId}/cancel`,
-          "POST",
-          undefined,
-          "the download cancellation",
-        );
+        let result: { httpStatus: number; body: unknown };
+        try {
+          result = await client.adminWrite(
+            `/book-requests/${requestId}/downloads/${downloadId}/cancel`,
+            "POST",
+            undefined,
+            "the download cancellation",
+          );
+        } catch (error) {
+          if (isFinishedBeforeCancel(error))
+            return fail(`${errorText(error)}
+${finishedBeforeCancelNote(requestId)}`);
+          throw error;
+        }
         return okPersonal({
           httpStatus: result.httpStatus,
           requestId,

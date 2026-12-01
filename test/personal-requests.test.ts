@@ -299,6 +299,44 @@ test("cancel_book_request_download refuses bad IDs before sending and reports 40
   assert.match(r2.text, /Outcome unconfirmed/);
 });
 
+test("cancel_book_request_download: a download that finished first gets a partial-outcome note", async () => {
+  const h = personalTools(() =>
+    json(
+      {
+        statusCode: 400,
+        message: "The download finished before it could be cancelled",
+        error: "Bad Request",
+      },
+      400,
+    ),
+  );
+  const { result, text } = await h.call("cancel_book_request_download", {
+    requestId: 3,
+    downloadId: 7,
+  });
+  assert.equal(result.isError, true);
+  assert.equal(h.requests.length, 1);
+  assert.match(text, /finished before it could be cancelled/);
+  assert.match(text, /Partial outcome/);
+  assert.match(text, /get_book_request \(requestId 3\) before acting again/);
+  assert.doesNotMatch(text, /Outcome unconfirmed/);
+  const refused = personalTools(() =>
+    json(
+      {
+        statusCode: 400,
+        message: "A download that is completed can no longer be cancelled",
+      },
+      400,
+    ),
+  );
+  const other = await refused.call("cancel_book_request_download", {
+    requestId: 3,
+    downloadId: 7,
+  });
+  assert.equal(other.result.isError, true);
+  assert.doesNotMatch(other.text, /Partial outcome/);
+});
+
 // ---- 3.3 get_book_request_sources ----
 
 test("get_book_request_sources is a read-only GET returning the counts", async () => {
