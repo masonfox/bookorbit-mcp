@@ -136,7 +136,9 @@ export function unconfirmedNote(check: string): string {
  * become tool errors (with the remediation hint for known BookOrbit failures).
  * A 5xx, timeout or lost connection after sending (`WriteNotConfirmedError`)
  * adds `unconfirmedNote(check)`. A 4xx is a refusal and a failed login is "not
- * applied" (`WriteNotSentError`); neither gets the note. Never retries.
+ * applied" (`WriteNotSentError`); neither gets the note. A login or refresh
+ * error raised before the write was sent (a `BookOrbitError` on an `/auth/`
+ * path) adds `NOT_APPLIED_AUTH_NOTE`. Never retries.
  */
 export async function adminWriteGuard(
   fn: () => Promise<ToolResult>,
@@ -145,11 +147,18 @@ export async function adminWriteGuard(
   try {
     return await fn();
   } catch (error) {
-    const unconfirmed =
-      error instanceof WriteNotConfirmedError ||
-      (error instanceof BookOrbitError &&
-        error.status >= 500 &&
-        !error.path.startsWith("/auth/"));
-    return fail(errorText(error) + (unconfirmed ? `\n${unconfirmedNote(check)}` : ""));
+    return fail(errorText(error) + writeGuardNote(error, check));
   }
+}
+
+/** Shown when authentication failed before a write was sent, so nothing changed. */
+export const NOT_APPLIED_AUTH_NOTE =
+  "Not applied: authentication failed before the request was sent.";
+
+/** The guidance `adminWriteGuard` appends for `error` ("" for a plain refusal). */
+export function writeGuardNote(error: unknown, check: string): string {
+  if (error instanceof WriteNotConfirmedError) return `\n${unconfirmedNote(check)}`;
+  if (!(error instanceof BookOrbitError)) return "";
+  if (error.path.startsWith("/auth/")) return `\n${NOT_APPLIED_AUTH_NOTE}`;
+  return error.status >= 500 ? `\n${unconfirmedNote(check)}` : "";
 }

@@ -9,15 +9,18 @@ import {
   ADMIN_WRITE_ANNOTATIONS,
   adminWriteGuard,
   capText,
+  registerAdminTools,
   okCapped,
   unconfirmedNote,
   withOpenWorld,
 } from "../src/admin-tools.js";
 import {
+  BookOrbitClient,
   BookOrbitError,
   WriteNotConfirmedError,
   WriteNotSentError,
 } from "../src/bookorbit-client.js";
+import { registerPersonalTools } from "../src/personal-tools.js";
 import { ok } from "../src/tool-utils.js";
 import { adminRecordingClient, adminTools, json } from "./helpers.js";
 
@@ -135,6 +138,62 @@ test("adminWriteGuard leaves the note off for not-sent and local errors", async 
     throw new WriteNotConfirmedError("Could not confirm the update.");
   }, CHECK);
   assert.match((result.content[0] as { text: string }).text, /Outcome unconfirmed/);
+});
+
+/** Personal and admin tools over a password-mode client whose login BookOrbit rejects. */
+function rejectedLoginTools() {
+  const requests: string[] = [];
+  const client = new BookOrbitClient({
+    baseUrl: "https://bookorbit.invalid",
+    username: "synthetic-user",
+    password: "synthetic-password",
+    retryDelayMs: 0,
+    fetchImpl: (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const path = new URL(String(input)).pathname.replace("/api/v1", "");
+      requests.push(`${init.method ?? "GET"} ${path}`);
+      if (path === "/auth/login")
+        return json({ statusCode: 401, message: "Invalid credentials" }, 401);
+      return json({ id: 1 });
+    }) as typeof fetch,
+  });
+  const handlers = new Map<string, (args: never) => Promise<unknown>>();
+  const server = {
+    registerTool(name: string, _cfg: unknown, fn: (args: never) => Promise<unknown>) {
+      handlers.set(name, fn);
+    },
+  };
+  registerPersonalTools(server as never, client);
+  registerAdminTools(server as never, client);
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (await handlers.get(name)!(args as never)) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+  return { requests, call };
+}
+
+test("a rejected password login before a personal write says the note was not applied", async () => {
+  const h = rejectedLoginTools();
+  const result = await h.call("set_personal_note", { bookId: 7, note: "synthetic" });
+  assert.equal(result.isError, true);
+  assert.deepEqual(h.requests, ["POST /auth/login"]);
+  assert.match(
+    result.content[0].text,
+    /Not applied: authentication failed before the request was sent./,
+  );
+  assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
+});
+
+test("a rejected password login before an admin write says the scan was not applied", async () => {
+  const h = rejectedLoginTools();
+  const result = await h.call("scan_library", { libraryId: 4 });
+  assert.equal(result.isError, true);
+  assert.deepEqual(h.requests, ["POST /auth/login"]);
+  assert.match(
+    result.content[0].text,
+    /Not applied: authentication failed before the request was sent./,
+  );
+  assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
 });
 
 test("adminWriteGuard passes a successful result through", async () => {
