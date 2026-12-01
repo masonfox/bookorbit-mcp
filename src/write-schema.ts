@@ -120,6 +120,18 @@ export const setRatingInputShape = {
 export const setRatingInputSchema = z.object(setRatingInputShape);
 export type SetRatingInput = z.input<typeof setRatingInputSchema>;
 
+// ---- fork: BookOrbit v3.11 ----
+export const deleteReadingHistoryEntryInputShape = {
+  attemptId: z
+    .number()
+    .int()
+    .positive()
+    .describe(
+      "A finished read's attemptId from get_reading_history; only reads whose bookId is null (book deleted) can be removed.",
+    ),
+};
+// ---- end fork: BookOrbit v3.11 ----
+
 /** BookOrbit's custom icon reference (`icon-value.utils.ts`); other names are not checked upstream. */
 const CUSTOM_ICON = /^custom:[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The icon the BookOrbit web client's own tests create collections with. */

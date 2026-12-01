@@ -10,6 +10,7 @@ import {
   collectionBooksInputShape,
   collectionId,
   createCollectionInputShape,
+  deleteReadingHistoryEntryInputShape,
   setRatingInputShape,
   setReadStatusInputShape,
   updateCollectionInputShape,
@@ -153,6 +154,35 @@ export function registerWriteTools(server: McpServer, client: BookOrbitClient): 
             : "The rating write is atomic, so no rating changed.",
       ),
   );
+  // ---- fork: BookOrbit v3.11 ----
+  server.registerTool(
+    "delete_reading_history_entry",
+    {
+      title: "Delete a reading history entry",
+      annotations: OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Remove one of the user's own finished reads from reading history (DELETE /reading-history/{attemptId}; BookOrbit v3.11+). " +
+        "Only reads whose bookId is null (the book was deleted from the library) can be removed; reads of existing books, other users' reads and unfinished reads are a 404. " +
+        "Take the attemptId from get_reading_history. BookOrbit soft-deletes the entry, which then leaves history and its totals. Never retried automatically.",
+      inputSchema: deleteReadingHistoryEntryInputShape,
+    },
+    async ({ attemptId }) =>
+      writeGuard(
+        async () => {
+          const result = await client.deleteReadingHistoryEntry(attemptId);
+          return ok({
+            httpStatus: result.httpStatus,
+            attemptId: result.attemptId,
+            removed: true,
+          });
+        },
+        (error) =>
+          error instanceof WriteNotConfirmedError
+            ? "The removal is unconfirmed; check get_reading_history before trying again (a repeat returns 404 if the first one succeeded)."
+            : undefined,
+      ),
+  );
+  // ---- end fork: BookOrbit v3.11 ----
   server.registerTool(
     "create_collection",
     {

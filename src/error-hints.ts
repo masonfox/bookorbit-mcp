@@ -69,6 +69,13 @@ const NOT_FOUND_HINTS: Array<[RegExp, string]> = [
     /^\/reading-progress$/,
     "Check the bookId with search_books, or take a fileId from get_book.",
   ],
+  // ---- fork: BookOrbit v3.11 ----
+  // Only DELETE /reading-history/{id} uses the bare path; reads go to /marks.
+  [
+    /^\/reading-history\/\d+$/,
+    "The read was not found, is not yours, or its book still exists: only your own finished reads whose bookId is null (book deleted) can be removed. get_reading_history lists the candidates.",
+  ],
+  // ---- end fork: BookOrbit v3.11 ----
   [/^\/reading-history\/\d+/, "Use get_reading_history to find valid attemptId values."],
 ];
 

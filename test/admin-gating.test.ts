@@ -14,6 +14,11 @@ import { adminRecordingClient, adminTools, connectServer, json } from "./helpers
 /** Upstream v0.4.0 advertises 60 tools. */
 const UPSTREAM_TOOL_COUNT = 60;
 
+/** Always-on fork tools in `registerTools` (BookOrbit v3.11: delete_reading_history_entry). */
+const FORK_USER_TOOL_COUNT = 1;
+/** The admin-off surface: upstream plus the fork's personal tools (61). */
+const BASE_TOOL_COUNT = UPSTREAM_TOOL_COUNT + FORK_USER_TOOL_COUNT;
+
 /** Admin tools registered with BOOKORBIT_ADMIN_TOOLS on; CLAUDE.md quotes these counts. */
 const ADMIN_TOOL_COUNT = 29;
 const ADMIN_WRITE_TOOL_COUNT = 17;
@@ -35,7 +40,7 @@ test("admin off: tools/list equals the upstream set and instructions are unchang
   t.after(server.close);
   const { tools } = await server.mcp.listTools();
   const names = tools.map((tool) => tool.name);
-  assert.equal(names.length, UPSTREAM_TOOL_COUNT);
+  assert.equal(names.length, BASE_TOOL_COUNT);
   assert.deepEqual([...names].sort(), [...upstreamToolNames()].sort());
   assert.equal(server.mcp.getInstructions(), SERVER_INSTRUCTIONS);
   assert.equal(server.requests.length, 0);
@@ -45,7 +50,7 @@ test("admin off is the default for explicit false too", async (t) => {
   const server = await connectServer(() => json({}), { admin: false });
   t.after(server.close);
   const { tools } = await server.mcp.listTools();
-  assert.equal(tools.length, UPSTREAM_TOOL_COUNT);
+  assert.equal(tools.length, BASE_TOOL_COUNT);
   assert.equal(server.mcp.getInstructions(), SERVER_INSTRUCTIONS);
 });
 
@@ -56,7 +61,7 @@ test("admin on: upstream tools plus every admin tool, and the instructions adden
   const names = tools.map((tool) => tool.name);
   const adminNames = adminTools(() => json({})).names;
   assert.deepEqual([...names].sort(), [...upstreamToolNames(), ...adminNames].sort());
-  assert.equal(names.length, UPSTREAM_TOOL_COUNT + adminNames.length);
+  assert.equal(names.length, BASE_TOOL_COUNT + adminNames.length);
   const instructions = server.mcp.getInstructions() ?? "";
   assert.ok(instructions.startsWith(SERVER_INSTRUCTIONS));
   assert.ok(instructions.endsWith(ADMIN_INSTRUCTIONS));
@@ -96,13 +101,13 @@ test("over HTTP with a Bearer token, admin on lists every admin tool", async (t)
   const adminNames = adminTools(() => json({})).names;
   assert.ok(adminNames.length > 0);
   for (const name of adminNames) assert.ok(names.includes(name), `missing ${name}`);
-  assert.equal(names.length, UPSTREAM_TOOL_COUNT + adminNames.length);
+  assert.equal(names.length, BASE_TOOL_COUNT + adminNames.length);
   assert.equal(requests.length, 0);
 });
 
 test("over HTTP with a Bearer token, admin off lists exactly the upstream tools", async (t) => {
   const { names } = await listToolsOverHttp(t, false);
-  assert.equal(names.length, UPSTREAM_TOOL_COUNT);
+  assert.equal(names.length, BASE_TOOL_COUNT);
   assert.deepEqual([...names].sort(), [...upstreamToolNames()].sort());
 });
 
@@ -112,5 +117,7 @@ test("admin tool counts by kind (reported for CLAUDE.md)", () => {
     configs.get(name)!.description?.startsWith("WRITE:"),
   );
   assert.equal(names.length, ADMIN_TOOL_COUNT);
+  assert.equal(BASE_TOOL_COUNT, 61);
+  assert.equal(BASE_TOOL_COUNT + ADMIN_TOOL_COUNT, 90);
   assert.equal(writes.length, ADMIN_WRITE_TOOL_COUNT);
 });

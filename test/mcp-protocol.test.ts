@@ -194,12 +194,15 @@ const WRITE_TOOLS = [
   "delete_collection",
   "add_books_to_collection",
   "remove_books_from_collection",
+  // ---- fork: BookOrbit v3.11 ----
+  "delete_reading_history_entry",
+  // ---- end fork: BookOrbit v3.11 ----
 ];
 
 test("MCP transport advertises the complete tool surface and validates arguments", async (t) => {
   const { client, requests } = await setup(t);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 60);
+  assert.equal(tools.length, 61); // fork: upstream 60 + delete_reading_history_entry
   assert.equal(
     tools.some((tool) => tool.name === "get_reading_activity"),
     false,
@@ -254,6 +257,7 @@ test("tools/list marks external-provider tools open-world and request_book non-i
       .sort();
   assert.deepEqual(writes("destructiveHint"), [
     "delete_collection",
+    "delete_reading_history_entry",
     "remove_books_from_collection",
     "set_rating",
     "set_read_status",
@@ -262,6 +266,7 @@ test("tools/list marks external-provider tools open-world and request_book non-i
   assert.deepEqual(writes("idempotentHint"), [
     "add_books_to_collection",
     "delete_collection",
+    "delete_reading_history_entry",
     "remove_books_from_collection",
     "set_rating",
     "set_read_status",
