@@ -97,7 +97,7 @@ The action is **not atomic**: BookOrbit applies each ID in turn, rolls nothing b
 
 ### `cancel_book_request_download(requestId, downloadId)`
 
-`POST /api/v1/book-requests/{id}/downloads/{downloadId}/cancel` with no body. `RemoveDownloadDto.deleteFiles` is optional and defaults to false; the MCP never sends it, so the downloaded files stay. Only an active attempt (`queued`, `downloading`) can be cancelled (400 otherwise; 404 when the attempt belongs to another request). The request goes back to `approved` with its subscribers and approval intact; the answer is shaped like `set_book_request_language`'s.
+`POST /api/v1/book-requests/{id}/downloads/{downloadId}/cancel` with no body. `RemoveDownloadDto.deleteFiles` is optional and defaults to false, and the MCP never sends it. That flag governs only an external download client's own files, which stay. Files are still removed elsewhere (`download-removal.service.ts` `detach`, `direct-download.service.ts` `remove`): a direct download's downloaded files are always deleted, and a client download that BookOrbit stages locally has its staging directory cleared. Files already imported into the library are untouched. Only an active attempt (`queued`, `downloading`) can be cancelled (400 otherwise; 404 when the attempt belongs to another request). The request goes back to `approved` with its subscribers and approval intact; the answer is shaped like `set_book_request_language`'s.
 
 `downloadId` is the attempt's `id` in BookOrbit's `download` object; `get_book_request` and `list_my_book_requests` show it as `download.downloadId`.
 

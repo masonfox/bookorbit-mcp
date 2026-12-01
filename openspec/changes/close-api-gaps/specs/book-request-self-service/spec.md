@@ -36,7 +36,7 @@ Lets the configured user withdraw, hide, restore, leave and re-target their own 
 
 ### Requirement: Cancel an active download
 
-`cancel_book_request_download(requestId, downloadId)` SHALL send `POST /book-requests/{id}/downloads/{downloadId}/cancel` once, keeping BookOrbit's default of not deleting files.
+`cancel_book_request_download(requestId, downloadId)` SHALL send `POST /book-requests/{id}/downloads/{downloadId}/cancel` once with no body, keeping BookOrbit's default `deleteFiles: false`. Its description SHALL say what that default does not protect: a direct download's downloaded files are deleted and a locally staged client download's staging is cleared; only an external download client's own files are left, and files already imported into the library are untouched.
 
 #### Scenario: Cancel download
 

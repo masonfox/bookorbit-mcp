@@ -240,12 +240,12 @@ These 31 tools are registered in every configuration (no env var). They usually 
 
 **Book requests** ([reference](docs/api/book-requests.md#self-service-writes-fork))
 
-| Tool                                                  | What it does                                                                                                                               |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `manage_book_requests(action, requestIds)`            | WRITE: cancel, dismiss (hide), restore or leave 1–100 of your requests via BookOrbit's bulk routes; reports per-ID updated/removed/failed. |
-| `set_book_request_language(requestId, language)`      | WRITE: set a request's language code, or `null` for any language.                                                                          |
-| `cancel_book_request_download(requestId, downloadId)` | WRITE: stop an active download attempt (files are kept); the request goes back to approved. `downloadId` comes from `get_book_request`.    |
-| `get_book_request_sources()`                          | Whether request sources (indexers, automation) are configured.                                                                             |
+| Tool                                                  | What it does                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manage_book_requests(action, requestIds)`            | WRITE: cancel, dismiss (hide), restore or leave 1–100 of your requests via BookOrbit's bulk routes; reports per-ID updated/removed/failed.                                                                                                                    |
+| `set_book_request_language(requestId, language)`      | WRITE: set a request's language code, or `null` for any language.                                                                                                                                                                                             |
+| `cancel_book_request_download(requestId, downloadId)` | WRITE: stop an active download attempt; the request goes back to approved. A direct download's files and local staging are deleted; an external client keeps its own files; imported library files are untouched. `downloadId` comes from `get_book_request`. |
+| `get_book_request_sources()`                          | Whether request sources (indexers, automation) are configured.                                                                                                                                                                                                |
 
 **Annotations and bookmarks** ([reference](docs/api/annotations.md))
 

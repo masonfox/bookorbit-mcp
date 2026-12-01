@@ -181,7 +181,9 @@ test("set_book_request_language and cancel_book_request_download are labelled wr
   const dl = h.configs.get("cancel_book_request_download")!;
   assert.match(dl.description!, /^WRITE: /);
   assert.match(dl.description!, /downloads\/\{downloadId\}\/cancel/);
-  assert.match(dl.description!, /files are kept/);
+  assert.match(dl.description!, /direct download's downloaded files are deleted/);
+  assert.match(dl.description!, /already imported into the library are untouched/);
+  assert.doesNotMatch(dl.description!, /files are kept/);
   assert.deepEqual(dl.annotations, PERSONAL_DESTRUCTIVE_ANNOTATIONS);
 });
 
