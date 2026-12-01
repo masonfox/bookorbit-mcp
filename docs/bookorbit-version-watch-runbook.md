@@ -148,7 +148,9 @@ out-of-band) applies to this task exactly as it would to any other.
 
 - `scripts/check-bookorbit-version.mts` — detector + state-file writer, runs on windows-pc.
 - `scripts/bookorbit-version-cron.sh` — cron entrypoint, runs on the Mac mini, SSHes out.
-- `.bookorbit-version-watch.json` — tracked-baseline state, seeded at `v3.10.0`/2026-11-27.
+- `.bookorbit-version-watch.json` — tracked-baseline state. Seeded at `v3.10.0`/2026-11-27;
+  it now tracks `v3.11.0`, advanced after the 2026-12 coverage review
+  (`docs/coverage-review-2026-12.md`).
 - `docs/bookorbit-version-watch-runbook.md` — this file.
 
 ## Handoff to ops: what's left to schedule
@@ -174,8 +176,11 @@ this one). Ops needs only:
    expects it, and wire the "non-zero exit" signal into whatever alerting ops uses for other
    launchd jobs.
 4. Run it once manually (`bash bookorbit-version-cron.sh`) before trusting the schedule, per
-   `t_111c6c27`'s own acceptance criteria — this should immediately open the real
-   `v3.11.0` audit task described above, which is the correct verification that the pipeline
-   works end to end.
+   `t_111c6c27`'s own acceptance criteria. Because the checked-in state file already tracks
+   `v3.11.0`, a manual run while `v3.11.0` is BookOrbit's latest release should exit 0, print
+   a JSON line with `"gapAuditNeeded": false`, append a log entry, create **no** kanban task,
+   and leave only a routine state-file commit (`lastCheckedAt`/`lastCheckedVersion`) on the
+   main Windows clone. That verifies SSH, the detector and the state-file commit; end-to-end
+   audit-task creation is first exercised by the next real BookOrbit release.
 5. Suggested cadence: weekly, e.g. `Sun 09:00 America/New_York` — no BookOrbit-specific
    reason for a different day/time; pick whatever fits the Mac mini's existing job calendar.
