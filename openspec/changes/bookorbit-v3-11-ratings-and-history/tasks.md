@@ -13,11 +13,11 @@
 
 ## 3. G1: `ratingExact` on reads
 
-- [ ] 3.1 Add `ratingExact: nullableNumber.optional()` (in fork blocks) to the book `metadata` fields, the attempts item schema and `readingHistoryItemSchema` in `src/api-schemas.ts`, and add `ratingExact?: number | null` to the matching interfaces in `src/types.ts`. Verify with `npm run typecheck`, and with a client test showing that a payload containing `ratingExact: 4.5` parses and keeps the value.
-- [ ] 3.2 Add an `exactRating(item)` helper to `src/tool-utils.ts` that returns `ratingExact` when it is a number, otherwise `rating ?? null`. Verify with unit tests for (5, 4.5) → 4.5, (4, null) → 4, (3, absent) → 3 and (null, absent) → null.
-- [ ] 3.3 Add `ratingExact` to `get_book` (`src/tools.ts`), `shapeRead` (`src/reading-state-tools.ts`) and each `get_reading_attempts` item (`src/discovery-tools.ts`: spread the item and set the resolved value). Verify with tool tests covering the four spec scenarios under "Read tools report the exact rating", in `test/tools.test.ts`, `test/reading-history.test.ts` and the attempts test.
-- [ ] 3.4 In `shapeBookListItem`, emit `rating` and `ratingExact` only when the upstream item has a `rating` key. Verify with tests that a `query_books` item with (4, 3.5) returns both, and that a search hit with no `rating` key returns neither.
-- [ ] 3.5 Document `ratingExact` (resolved half-star value; `rating` stays whole stars) in the README read-tool notes and in `docs/api/books.md`, `docs/api/reading-history.md` and `docs/api/reading-attempts.md`. Verify by checking that the documented fallback rule matches the 3.2 helper.
+- [x] 3.1 Add `ratingExact: nullableNumber.optional()` (in fork blocks) to the book `metadata` fields, the attempts item schema and `readingHistoryItemSchema` in `src/api-schemas.ts`, and add `ratingExact?: number | null` to the matching interfaces in `src/types.ts`. Verify with `npm run typecheck`, and with a client test showing that a payload containing `ratingExact: 4.5` parses and keeps the value.
+- [x] 3.2 Add an `exactRating(item)` helper to `src/tool-utils.ts` that returns `ratingExact` when it is a number, otherwise `rating ?? null`. Verify with unit tests for (5, 4.5) → 4.5, (4, null) → 4, (3, absent) → 3 and (null, absent) → null.
+- [x] 3.3 Add `ratingExact` to `get_book` (`src/tools.ts`), `shapeRead` (`src/reading-state-tools.ts`) and each `get_reading_attempts` item (`src/discovery-tools.ts`: spread the item and set the resolved value). Verify with tool tests covering the four spec scenarios under "Read tools report the exact rating", in `test/tools.test.ts`, `test/reading-history.test.ts` and the attempts test.
+- [x] 3.4 In `shapeBookListItem`, emit `rating` and `ratingExact` only when the upstream item has a `rating` key. Verify with tests that a `query_books` item with (4, 3.5) returns both, and that a search hit with no `rating` key returns neither.
+- [x] 3.5 Document `ratingExact` (resolved half-star value; `rating` stays whole stars) in the README read-tool notes and in `docs/api/books.md`, `docs/api/reading-history.md` and `docs/api/reading-attempts.md`. Verify by checking that the documented fallback rule matches the 3.2 helper.
 
 ## 4. G3: `delete_reading_history_entry`
 

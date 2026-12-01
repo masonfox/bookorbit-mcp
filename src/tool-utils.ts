@@ -26,6 +26,20 @@ export function hasEpubFile(files?: BookListItem["files"]): boolean {
   return (files ?? []).some((f) => f.format?.toLowerCase() === "epub");
 }
 
+// ---- fork: BookOrbit v3.11 ----
+/**
+ * The exact (half-star) rating: BookOrbit v3.11 sends `ratingExact` only for
+ * fractional ratings (null for whole stars, absent before v3.11), so fall back
+ * to the whole-star `rating`, or null when unrated.
+ */
+export function exactRating(item: {
+  rating?: number | null;
+  ratingExact?: number | null;
+}): number | null {
+  return typeof item.ratingExact === "number" ? item.ratingExact : (item.rating ?? null);
+}
+// ---- end fork: BookOrbit v3.11 ----
+
 /** Trim a rich browse-book item to the model-friendly fields. */
 export function shapeBookListItem(b: BookListItem) {
   return {
@@ -49,6 +63,10 @@ export function shapeBookListItem(b: BookListItem) {
     editionName: b.editionName ?? null,
     linked: b.linked ?? undefined,
     hasEpub: hasEpubFile(b.files),
+    // ---- fork: BookOrbit v3.11 ----
+    // Only when BookOrbit's item carries a rating: absence must not read as unrated.
+    ...("rating" in b && { rating: b.rating ?? null, ratingExact: exactRating(b) }),
+    // ---- end fork: BookOrbit v3.11 ----
   };
 }
 

@@ -41,6 +41,7 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
 | `progressPercent`                               | 0–100, for skimmed and abandoned reads.                                  |
 | `sessions`, `seconds`, `sources`                | Session count, reading seconds, and apps/devices (`web`, `koreader`, …). |
 | `rating`                                        | 1–5; the latest completed read falls back to the book's rating.          |
+| `ratingExact`                                   | v3.11+: half-star value, or null for a whole star; see below.            |
 | `highlightCount`, `journalCount`, `removedAt`   | Marks made during the read; when the book was removed.                   |
 
 ```json
@@ -78,7 +79,8 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
       "sessions": 12,
       "seconds": 36000,
       "sources": ["web", "koreader"],
-      "rating": 4,
+      "rating": 5,
+      "ratingExact": 4.5,
       "highlightCount": 3,
       "journalCount": 0,
       "removedAt": null
@@ -86,6 +88,8 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
   ]
 }
 ```
+
+Each MCP read also has `ratingExact`. The MCP resolves `ratingExact` to BookOrbit's `ratingExact` when it is a number, otherwise to `rating` (null when unrated), so it is always the rating to read. `rating` keeps BookOrbit's whole-star value.
 
 ## `GET /api/v1/reading-history/summary`
 

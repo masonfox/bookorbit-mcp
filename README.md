@@ -74,6 +74,8 @@ Tool errors keep BookOrbit's status, path and message. Known failures add a one-
 | `get_reading_statistic(kind, days?, …)`                                                      | Personal reading charts with per-kind options.                                                                         |
 | `get_dashboard_widget(kind)`                                                                 | Headline widgets such as streak, goal and projection. Use `list_annotations` for highlights.                           |
 
+**Half-star ratings (BookOrbit v3.11+).** Wherever a tool reports `rating` (`get_book`, `get_reading_history`, `get_reading_attempts`, and book-list items when BookOrbit sends a rating) it also reports `ratingExact`. That is BookOrbit's half-star value when there is one, otherwise `rating` (null when unrated), so read `ratingExact` for the precise rating. `rating` stays whole stars.
+
 See [attempts](docs/api/reading-attempts.md), [reading history](docs/api/reading-history.md) and [grouped progress](docs/api/reading-progress.md) for exact contracts. Reading history pages are translated to BookOrbit's offset/limit, and since BookOrbit v3.10 linked editions count as one work (finishing a second edition is a reread). Since BookOrbit v3.7 the reading-activity routes accept only App-Attested iOS/Android requests, so the removed `get_reading_activity` has no direct replacement; the reading-history tools replace it where possible ([reading activity](docs/api/reading-activity.md)). The dashboard widgets with the same guard are fetched through the unguarded widget batch instead ([dashboard](docs/api/dashboard.md)).
 
 ### Highlights and notes

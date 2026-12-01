@@ -181,6 +181,7 @@ test("get_reading_history pages finished reads and names attempt IDs", async () 
     seconds: 36000,
     sources: ["web", "koreader"],
     rating: 4,
+    ratingExact: 4,
     highlightCount: 3,
     journalCount: 1,
     removedAt: null,
