@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commitStateFile } from "../scripts/check-bookorbit-version.mts";
+import { commitStateFile, compareVersions } from "../scripts/check-bookorbit-version.mts";
 
 // Exercises the version-watch commit against a throwaway local repo (no network).
 
@@ -66,4 +66,22 @@ test("a failing commit throws instead of being reported as success", (t) => {
   writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
   assert.throws(() => commitStateFile("chore: state", dir));
   assert.equal(commitCount(dir), 1);
+});
+
+test("version compare keeps full precision for long components", () => {
+  assert.ok(compareVersions("v3.11.9007199254740993", "v3.11.9007199254740992") > 0);
+  assert.ok(compareVersions("v3.11.9007199254740992", "v3.11.9007199254740993") < 0);
+  assert.equal(compareVersions("v3.11.0", "3.11.0"), 0);
+  assert.ok(compareVersions("v3.12.0", "v3.11.99") > 0);
+});
+
+test("version tags with leading zeros are rejected", () => {
+  assert.throws(
+    () => compareVersions("v3.011.0", "v3.11.0"),
+    /expected a vX\.Y\.Z version tag/,
+  );
+  assert.throws(
+    () => compareVersions("v3.11.0", "v03.11.0"),
+    /expected a vX\.Y\.Z version tag/,
+  );
 });

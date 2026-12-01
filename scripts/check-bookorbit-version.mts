@@ -62,7 +62,8 @@ interface CheckResult {
   checkedAt: string;
 }
 
-const VERSION_TAG = /^v?\d+\.\d+\.\d+$/;
+// Canonical components only (no leading zeros), so each version has one spelling.
+const VERSION_TAG = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 /** Throws on anything but a full "vX.Y.Z" tag, so a malformed tag can't compare as NaN. */
 function assertVersionTag(tag: unknown, source: string): asserts tag is string {
@@ -83,20 +84,21 @@ function writeState(state: State): void {
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + "\n");
 }
 
-/** Strict semver compare for "vX.Y.Z" tags (BookOrbit's tagging convention). Returns >0 if a>b. */
-function compareVersions(a: string, b: string): number {
+/**
+ * Strict semver compare for "vX.Y.Z" tags (BookOrbit's tagging convention). Returns >0 if
+ * a>b, <0 if a<b and 0 if equal. Components are compared as BigInt so long numbers keep
+ * full precision and distinct tags never compare equal.
+ */
+export function compareVersions(a: string, b: string): number {
   assertVersionTag(a, "compareVersions");
   assertVersionTag(b, "compareVersions");
-  const parse = (v: string) =>
-    v
-      .replace(/^v/, "")
-      .split(".")
-      .map((n) => parseInt(n, 10));
-  const [a1, a2, a3] = parse(a);
-  const [b1, b2, b3] = parse(b);
-  if (a1 !== b1) return a1 - b1;
-  if (a2 !== b2) return a2 - b2;
-  return a3 - b3;
+  const parse = (v: string) => v.replace(/^v/, "").split(".").map(BigInt);
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+  }
+  return 0;
 }
 
 async function fetchLatestRelease(): Promise<{
