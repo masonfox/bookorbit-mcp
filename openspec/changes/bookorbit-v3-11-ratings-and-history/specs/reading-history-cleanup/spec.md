@@ -10,6 +10,13 @@ Lets the user remove their own finished-read history entries for books that have
 
 The server SHALL expose a `delete_reading_history_entry` tool that takes one positive integer `attemptId` and sends exactly one `DELETE /reading-history/<attemptId>` request. A 204 response SHALL be reported as removed, with the `attemptId` echoed.
 
+"Exactly one request" counts attempts at the write, not authentication round trips. With password login, a 401 answer means BookOrbit's authentication guard refused the request before the route ran, so it was not applied; the client then re-authenticates and re-sends the same request once, as it does for every authenticated request and every other write. That single re-send after a successful re-login is not a retry. If re-authentication fails, the write is reported as not sent. A static session token or API key is never re-sent after a 401.
+
+#### Scenario: Re-sent once after a refused 401 with password login
+
+- **WHEN** the client uses password login, BookOrbit answers the first `DELETE /reading-history/77` with 401, and re-login succeeds
+- **THEN** the same DELETE is sent once more and its answer decides the outcome; no further request is sent
+
 #### Scenario: Entry removed
 
 - **WHEN** `delete_reading_history_entry` is called with `attemptId: 77` and BookOrbit answers 204
