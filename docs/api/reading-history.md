@@ -1,6 +1,6 @@
 # Reading history
 
-The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every route below. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
+The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every `GET` route below; the `DELETE` route needs a write key or password login. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
 
 These tools replace the removed `get_reading_activity` where possible: see [reading activity](reading-activity.md) for the App-Attest-guarded routes that have no replacement.
 
@@ -103,7 +103,7 @@ MCP tool: `get_reading_history_marks(attemptId)`. A bounded preview: at most 3 h
 
 ## `DELETE /api/v1/reading-history/{attemptId}`
 
-MCP tool: `delete_reading_history_entry(attemptId)` (`WRITE:`, BookOrbit v3.11+). Verified against the v3.11.0 `ReadingHistoryController.remove` and `softDeleteRemovedBookRead`. There is no permission decorator.
+MCP tool: `delete_reading_history_entry(attemptId)` (`WRITE:`, BookOrbit v3.11+). Verified against the v3.11.0 `ReadingHistoryController.remove` and `softDeleteRemovedBookRead`. There is no permission decorator, but it is a write: a read API key is refused (`readKeySafe: false` in the route catalog), so it needs a write key or password login.
 
 - **What it removes:** one finished read, by soft delete (`deletedAt` is set). It matches only when the attempt id is the caller's own, its `bookId` is null (the book was deleted), its `outcome` is set (finished), it is not already removed, and it is in a visible library.
 - **Response:** `204 No Content`. The MCP returns `{ httpStatus, attemptId, removed: true }`.
