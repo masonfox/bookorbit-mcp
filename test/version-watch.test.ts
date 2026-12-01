@@ -73,11 +73,21 @@ test("an unchanged state file makes no commit", (t) => {
 
 test("a failing commit throws instead of being reported as success", (t) => {
   const dir = tempRepo(t);
-  writeFileSync(join(dir, ".test-hooks", "pre-commit"), "#!/bin/sh\nexit 1\n", {
-    mode: 0o755,
-  });
+  writeFileSync(
+    join(dir, ".test-hooks", "pre-commit"),
+    "#!/bin/sh\necho VERSION_WATCH_HOOK_REJECT >&2\nexit 1\n",
+    {
+      mode: 0o755,
+    },
+  );
   writeFileSync(join(dir, STATE), '{"lastCheckedAt":"2026-12-01"}\n');
-  assert.throws(() => commitStateFile("chore: state", dir, GIT_ENV));
+  // The hook's marker proves the commit itself was rejected, not some earlier git step.
+  assert.throws(
+    () => commitStateFile("chore: state", dir, GIT_ENV),
+    (error: Error & { stderr?: Buffer | string }) =>
+      String(error.stderr ?? "").includes("VERSION_WATCH_HOOK_REJECT") ||
+      error.message.includes("VERSION_WATCH_HOOK_REJECT"),
+  );
   assert.equal(commitCount(dir), 1);
 });
 
