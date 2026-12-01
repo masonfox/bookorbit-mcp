@@ -4,7 +4,7 @@ This reference supports **bookorbit-mcp v0.4.0** against **BookOrbit v3.10.0**, 
 
 The live `GET /api/docs-json` identified v3.2.0 and **655 paths** during the original audit; the November re-audit made no live calls. It establishes routes and request schemas, but many response schemas are opaque. Pinned upstream controllers, DTOs, services, and shared types establish the selected response contracts documented here. A future live spec may describe a different release; it does not replace this versioned audit.
 
-**Read-only is semantic.** `POST /books/query` reads library data; HTTP authentication POSTs establish/refresh the configured account session. `request_book` is the explicit beta write exception; the other tools inspect data. The broader reference includes historical HTTP reader/image/download routes that are not MCP tools.
+**Read-only is semantic.** `POST /books/query` reads library data; HTTP authentication POSTs establish/refresh the configured account session. The explicit write exceptions are `request_book` (beta), the reading-state writes, the collection writes and the v3.11 `delete_reading_history_entry`; see [Writes](#writes). The other tools inspect data. The broader reference includes historical HTTP reader/image/download routes that are not MCP tools.
 
 ## Base URL, authentication, and paging
 
@@ -50,4 +50,4 @@ Use the [v3.10.0 source tree](https://github.com/bookorbit/bookorbit/tree/cf04f9
 
 ## Writes
 
-MCP v0.3.0 added [book requests](book-requests.md): a bounded metadata search and `POST /book-requests` for the selected record. The search and availability pass are read-only. v0.4.0 adds [reading-state writes](reading-state-writes.md) (`set_read_status` and `set_rating`, `POST /books/bulk-set-status` and `/books/bulk-set-rating`) and [collection writes](collections.md#writes) for collections the user owns. Every write needs a password login or a write-access API key, sends explicit book IDs only (never a `query` selection), and is never retried. The historical read-only API audit still describes the other tools.
+MCP v0.3.0 added [book requests](book-requests.md): a bounded metadata search and `POST /book-requests` for the selected record. The search and availability pass are read-only. v0.4.0 adds [reading-state writes](reading-state-writes.md) (`set_read_status` and `set_rating`, `POST /books/bulk-set-status` and `/books/bulk-set-rating`) and [collection writes](collections.md#writes) for collections the user owns. The fork adds [`delete_reading_history_entry`](reading-history.md#delete-apiv1reading-historyattemptid) (`DELETE /reading-history/{attemptId}`, BookOrbit v3.11+). Every write needs a password login or a write-access API key, sends explicit IDs only (never a `query` selection), and is never retried. The historical read-only API audit still describes the other tools.
