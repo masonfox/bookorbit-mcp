@@ -83,6 +83,40 @@ test("adminWrite handles empty and text bodies", async () => {
   });
 });
 
+test("adminWrite treats an empty 200 body as null", async () => {
+  const { client } = adminRecordingClient(() => new Response("", { status: 200 }));
+  assert.deepEqual(await client.adminWrite("/x", "PATCH", {}, "the change"), {
+    httpStatus: 200,
+    body: null,
+  });
+});
+
+test("adminWrite reports a 2xx whose body fails mid-read as unconfirmed, sent once", async () => {
+  const { client, requests } = adminRecordingClient(
+    () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"id":'));
+            controller.error(new Error("connection reset"));
+          },
+        }),
+        { status: 201 },
+      ),
+  );
+  await assert.rejects(
+    client.adminWrite("/x", "POST", {}, "the change"),
+    (error: unknown) =>
+      error instanceof WriteNotConfirmedError &&
+      /answered 201 to the change, but the response could not be read/.test(
+        error.message,
+      ) &&
+      /connection reset/.test(error.message) &&
+      /verify the record/.test(error.message),
+  );
+  assert.equal(requests.length, 1);
+});
+
 test("a 4xx write is a refusal, not unconfirmed", async () => {
   const { client, requests } = adminRecordingClient(() =>
     json({ message: "Bad Request" }, 400),

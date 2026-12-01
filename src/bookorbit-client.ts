@@ -845,7 +845,9 @@ export class BookOrbitClient {
    * An admin write, sent once and never retried. `what` names the change for
    * error text ("the metadata update"). A 4xx throws `BookOrbitError`; a 5xx,
    * timeout or lost connection throws `WriteNotConfirmedError`; a failed login
-   * throws `WriteNotSentError`. The body is parsed as JSON, else text, else null.
+   * throws `WriteNotSentError`. The body is parsed as JSON, else text, else
+   * null (204 or an empty 2xx); a 2xx whose body cannot be read (abort, timeout,
+   * lost connection) throws `WriteNotConfirmedError`.
    */
   async adminWrite(
     path: string,
@@ -854,7 +856,7 @@ export class BookOrbitClient {
     what: string,
   ): Promise<{ httpStatus: number; body: unknown }> {
     const res = await this.sendWrite(path, method, body, what);
-    return { httpStatus: res.status, body: await readResponseBody(res) };
+    return { httpStatus: res.status, body: await readWriteResponseBody(res, what) };
   }
 
   /**
@@ -1808,6 +1810,29 @@ function statsParams(libraryIds?: number[]): URLSearchParams {
 /** Parse a response body as JSON, else as text; an empty body is null. */
 export async function readResponseBody(res: Response): Promise<unknown> {
   const raw = await res.text().catch(() => "");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * `readResponseBody` for a write that BookOrbit already answered with a 2xx:
+ * an empty body is null, but a body that fails to arrive (abort, timeout, lost
+ * connection) throws `WriteNotConfirmedError` instead of passing as empty.
+ */
+async function readWriteResponseBody(res: Response, what: string): Promise<unknown> {
+  let raw: string;
+  try {
+    raw = await res.text();
+  } catch (error) {
+    throw new WriteNotConfirmedError(
+      `BookOrbit answered ${res.status} to ${what}, but the response could not be read (${(error as Error).message}); verify the record before acting on it.`,
+      { cause: error },
+    );
+  }
   if (!raw) return null;
   try {
     return JSON.parse(raw) as unknown;
