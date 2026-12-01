@@ -1,4 +1,4 @@
-import { BookOrbitError } from "./bookorbit-client.js";
+import { BookOrbitError, WriteNotSentError } from "./bookorbit-client.js";
 import { remediationHint } from "./error-hints.js";
 import type {
   Annotation,
@@ -143,7 +143,12 @@ export function errorText(err: unknown): string {
       (hint ? `\nHint: ${hint}` : "")
     );
   }
-  return `Error: ${(err as Error).message}`;
+  // A write stopped by failed authentication keeps the auth error's hint.
+  const hint =
+    err instanceof WriteNotSentError && err.cause instanceof BookOrbitError
+      ? remediationHint(err.cause)
+      : undefined;
+  return `Error: ${(err as Error).message}` + (hint ? `\nHint: ${hint}` : "");
 }
 
 /**

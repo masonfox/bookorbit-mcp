@@ -135,10 +135,11 @@ export function unconfirmedNote(check: string): string {
  * Run an admin write handler with upstream's `writeGuard` semantics: errors
  * become tool errors (with the remediation hint for known BookOrbit failures).
  * A 5xx, timeout or lost connection after sending (`WriteNotConfirmedError`)
- * adds `unconfirmedNote(check)`. A 4xx is a refusal and a failed login is "not
- * applied" (`WriteNotSentError`); neither gets the note. A login or refresh
- * error raised before the write was sent (a `BookOrbitError` on an `/auth/`
- * path) adds `NOT_APPLIED_AUTH_NOTE`. Never retries.
+ * adds `unconfirmedNote(check)`. A 4xx is a refusal, and a write whose
+ * authentication failed (`WriteNotSentError`, whose message already says "not
+ * applied") gets no note. A login or refresh error from a read the handler
+ * makes before its write (a `BookOrbitError` on an `/auth/` path) adds
+ * `NOT_APPLIED_AUTH_NOTE`. Never retries.
  */
 export async function adminWriteGuard(
   fn: () => Promise<ToolResult>,

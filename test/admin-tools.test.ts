@@ -21,7 +21,8 @@ import {
   WriteNotSentError,
 } from "../src/bookorbit-client.js";
 import { registerPersonalTools } from "../src/personal-tools.js";
-import { ok } from "../src/tool-utils.js";
+import { registerWriteTools } from "../src/write-tools.js";
+import { errorText, ok } from "../src/tool-utils.js";
 import { adminRecordingClient, adminTools, json } from "./helpers.js";
 
 test("ADMIN_INSTRUCTIONS is under 400 characters and says when to use admin tools", () => {
@@ -140,8 +141,14 @@ test("adminWriteGuard leaves the note off for not-sent and local errors", async 
   assert.match((result.content[0] as { text: string }).text, /Outcome unconfirmed/);
 });
 
-/** Personal and admin tools over a password-mode client whose login BookOrbit rejects. */
-function rejectedLoginTools() {
+/**
+ * Personal, admin and upstream write tools over a password-mode client whose
+ * login fails: by default BookOrbit rejects it; `login` can replace that.
+ */
+function rejectedLoginTools(
+  login: () => Response = () =>
+    json({ statusCode: 401, message: "Invalid credentials" }, 401),
+) {
   const requests: string[] = [];
   const client = new BookOrbitClient({
     baseUrl: "https://bookorbit.invalid",
@@ -151,8 +158,7 @@ function rejectedLoginTools() {
     fetchImpl: (async (input: string | URL | Request, init: RequestInit = {}) => {
       const path = new URL(String(input)).pathname.replace("/api/v1", "");
       requests.push(`${init.method ?? "GET"} ${path}`);
-      if (path === "/auth/login")
-        return json({ statusCode: 401, message: "Invalid credentials" }, 401);
+      if (path === "/auth/login") return login();
       return json({ id: 1 });
     }) as typeof fetch,
   });
@@ -164,6 +170,7 @@ function rejectedLoginTools() {
   };
   registerPersonalTools(server as never, client);
   registerAdminTools(server as never, client);
+  registerWriteTools(server as never, client);
   const call = async (name: string, args: Record<string, unknown>) =>
     (await handlers.get(name)!(args as never)) as {
       isError?: boolean;
@@ -172,14 +179,20 @@ function rejectedLoginTools() {
   return { requests, call };
 }
 
+const loginNetworkFailure = () => {
+  throw new TypeError("fetch failed");
+};
+
 test("a rejected password login before a personal write says the note was not applied", async () => {
   const h = rejectedLoginTools();
   const result = await h.call("set_personal_note", { bookId: 7, note: "synthetic" });
   assert.equal(result.isError, true);
   assert.deepEqual(h.requests, ["POST /auth/login"]);
-  assert.match(
+  assert.ok(
+    result.content[0].text.includes(
+      "was not applied: authentication failed before BookOrbit accepted it (BookOrbit error (401) on /auth/login: Invalid credentials)",
+    ),
     result.content[0].text,
-    /Not applied: authentication failed before the request was sent./,
   );
   assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
 });
@@ -189,10 +202,44 @@ test("a rejected password login before an admin write says the scan was not appl
   const result = await h.call("scan_library", { libraryId: 4 });
   assert.equal(result.isError, true);
   assert.deepEqual(h.requests, ["POST /auth/login"]);
-  assert.match(
+  assert.match(result.content[0].text, /was not applied: authentication failed/);
+  assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
+});
+
+test("a login network failure before a personal write says it was not applied", async () => {
+  const h = rejectedLoginTools(loginNetworkFailure);
+  const result = await h.call("set_personal_note", { bookId: 7, note: "synthetic" });
+  assert.equal(result.isError, true);
+  assert.deepEqual(h.requests, ["POST /auth/login"]);
+  assert.ok(
+    result.content[0].text.includes(
+      "was not applied: authentication failed before BookOrbit accepted it (fetch failed)",
+    ),
     result.content[0].text,
-    /Not applied: authentication failed before the request was sent./,
   );
+  assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
+});
+
+test("a login network failure before an upstream write says the rating was not applied", async () => {
+  const h = rejectedLoginTools(loginNetworkFailure);
+  const result = await h.call("set_rating", { bookIds: [7], rating: 4 });
+  assert.equal(result.isError, true);
+  assert.deepEqual(h.requests, ["POST /auth/login"]);
+  assert.ok(
+    result.content[0].text.includes(
+      "was not applied: authentication failed before BookOrbit accepted it (fetch failed)",
+    ),
+    result.content[0].text,
+  );
+  assert.doesNotMatch(result.content[0].text, /unconfirmed|may or may not/i);
+});
+
+test("an unreadable login response before a personal write says it was not applied", async () => {
+  const h = rejectedLoginTools(() => new Response("not json", { status: 200 }));
+  const result = await h.call("set_personal_note", { bookId: 7, note: "synthetic" });
+  assert.equal(result.isError, true);
+  assert.deepEqual(h.requests, ["POST /auth/login"]);
+  assert.match(result.content[0].text, /was not applied: authentication failed/);
   assert.doesNotMatch(result.content[0].text, /unconfirmed/i);
 });
 
@@ -210,4 +257,18 @@ test("adminTools helper registers the admin groups without duplicates", () => {
     if (annotations.readOnlyHint === false)
       assert.match(h.configs.get(name)!.description ?? "", /^WRITE:/, name);
   }
+});
+
+test("errorText keeps the remediation hint of the auth error behind WriteNotSentError", () => {
+  const cause = new BookOrbitError(
+    "Rate limited",
+    403,
+    "/auth/login",
+    "APP_ATTEST_REQUIRED",
+  );
+  const text = errorText(
+    new WriteNotSentError("Rating was not applied: authentication failed.", { cause }),
+  );
+  assert.match(text, /^Error: Rating was not applied/);
+  assert.match(text, /\nHint: .*App Attest/);
 });

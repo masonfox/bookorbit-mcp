@@ -255,8 +255,9 @@ export class BookOrbitError extends Error {
  * 5xx, a timeout or a lost connection. Writes are never retried automatically.
  */
 /**
- * A write BookOrbit refused (401) whose re-authentication then failed: the
- * write was never applied, so callers must not report an uncertain outcome.
+ * A write never applied because authentication failed before BookOrbit accepted
+ * it (initially, or when re-authenticating after a 401), so callers must not
+ * report an uncertain outcome. `cause` holds the authentication error.
  */
 export class WriteNotSentError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -1513,9 +1514,11 @@ export class BookOrbitClient {
   }
 
   /**
-   * Send one write. Authentication happens first, so a login failure is not
-   * mistaken for a sent write. A 4xx means BookOrbit refused the request; a 5xx,
-   * timeout or network failure leaves the outcome unknown. Never retried.
+   * Send one write. Authentication happens first; any failure there (an HTTP
+   * error, timeout, network failure or unreadable login response) throws
+   * `WriteNotSentError`, so it is not mistaken for a sent write. A 4xx means
+   * BookOrbit refused the request; a 5xx, timeout or network failure leaves the
+   * outcome unknown. Never resent after an outcome that may have been applied.
    */
   private async sendWrite(
     path: string,
@@ -1524,7 +1527,14 @@ export class BookOrbitClient {
     what: string,
     extra: { headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<Response> {
-    await this.ensureAuthentication();
+    const notApplied = (error: unknown) =>
+      new WriteNotSentError(
+        `${what[0].toUpperCase()}${what.slice(1)} was not applied: authentication failed before BookOrbit accepted it (${authFailureDetail(error)}).`,
+        { cause: error },
+      );
+    await this.ensureAuthentication().catch((error: unknown) => {
+      throw notApplied(error);
+    });
     try {
       return await this.authFetch(
         path,
@@ -1539,10 +1549,7 @@ export class BookOrbitClient {
       );
     } catch (error) {
       if (typeof error === "object" && error !== null && authFailures.has(error))
-        throw new WriteNotSentError(
-          `${what[0].toUpperCase()}${what.slice(1)} was not applied: authentication failed before BookOrbit accepted it (${authFailureDetail(error)}).`,
-          { cause: error },
-        );
+        throw notApplied(error);
       if (error instanceof BookOrbitError && error.status < 500) throw error;
       const detail =
         error instanceof BookOrbitError
