@@ -33,7 +33,7 @@ BookOrbit checks the key on every request. An invalid, expired or revoked key, o
 **Permissions.** A key holds only the permissions granted to it that its owner also holds; an omitted grant means none. A key with no permissions can still read the owner's libraries and personal data. Grant:
 
 - `book_request_access` for `search_requestable_books` and `request_book`;
-- `library_edit_metadata` for the planned rating write.
+- nothing extra for `set_rating` (BookOrbit v3.11.0 removed its `library_edit_metadata` gate) or the other personal writes; they need only a write key.
 
 A key can also be limited to some libraries; other libraries then answer 403 `No access to this library`.
 
@@ -50,7 +50,7 @@ A key can also be limited to some libraries; other libraries then answer 403 `No
 | App Attest routes (`GET /dashboard/widgets/{guarded kind}`, `GET /smart-scopes/{id}/books`, `GET /user-statistics/activity-*`) | 403 `API_KEY_ROUTE_FORBIDDEN`                        | 403 `API_KEY_ROUTE_FORBIDDEN` |
 | `/auth/login`, `/auth/refresh`                                                                                                 | not used                                             | not used                      |
 
-For full coverage, create a `write` key with `book_request_access` and `library_edit_metadata`.
+For full coverage of the default tools, create a `write` key with `book_request_access`. The opt-in admin tools need the admin permissions listed in the README.
 
 ## Password login and refresh
 

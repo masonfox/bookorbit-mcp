@@ -74,7 +74,17 @@ test("bulk write refusals name the cause", async () => {
         "/books/bulk-set-rating",
       ),
     )) ?? "",
-    /library_edit_metadata.*personal/,
+    /^Hint: The account lacks the BookOrbit permission library_edit_metadata; ask an admin/,
+  );
+  assert.doesNotMatch(
+    (await hintOf(
+      new BookOrbitError(
+        "Missing permission: library_edit_metadata",
+        403,
+        "/books/bulk-set-rating",
+      ),
+    )) ?? "",
+    /personal/,
   );
   assert.match(
     (await hintOf(

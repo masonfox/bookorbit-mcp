@@ -27,24 +27,42 @@ test("set_rating posts de-duplicated bookIds and an explicit rating, null to cle
   assert.equal(cleared.data.rating, null);
 });
 
-test("set_rating accepts only whole stars 1-5 or null, and at most 50 books", async () => {
+test("set_rating sends half-star values 0.5-5 and null unchanged, one request each", async () => {
+  const { client, requests } = recordingClient(noContent);
+  const { call } = tools(client);
+  const values = [0.5, 3, 4.5, 5, null];
+  for (const rating of values) await call("set_rating", { bookIds: [12], rating });
+  assert.equal(requests.length, values.length);
+  values.forEach((rating, index) =>
+    assert.deepEqual(requests[index], {
+      method: "POST",
+      path: PATH,
+      body: { bookIds: [12], rating },
+    }),
+  );
+});
+
+test("set_rating accepts only half stars 0.5-5 or null, and at most 50 books", async () => {
   const { client, requests } = recordingClient(noContent);
   const { call } = tools(client);
   const ids = Array.from({ length: 51 }, (_, index) => index + 1);
   for (const args of [
     { bookIds: [1], rating: 0 },
+    { bookIds: [1], rating: 4.25 },
+    { bookIds: [1], rating: 5.5 },
+    { bookIds: [1], rating: -1 },
     { bookIds: [1], rating: 6 },
-    { bookIds: [1], rating: 3.5 },
     { bookIds: [1] },
     { bookIds: [], rating: 3 },
     { bookIds: ids, rating: 3 },
   ])
     await assert.rejects(call("set_rating", args), JSON.stringify(args));
   await assert.rejects(client.setRating({ bookIds: [1] } as never), /rating/);
+  await assert.rejects(client.setRating({ bookIds: [1], rating: 4.25 }), /half-star/);
   assert.equal(requests.length, 0);
 });
 
-test("a missing library_edit_metadata permission explains that ratings still need it", async () => {
+test("a 403 on set_rating gets the generic permission hint, not the removed rating gate", async () => {
   const { client, requests } = recordingClient(() =>
     json({ statusCode: 403, message: "Missing permission: library_edit_metadata" }, 403),
   );
@@ -52,7 +70,11 @@ test("a missing library_edit_metadata permission explains that ratings still nee
   const out = await call("set_rating", { bookIds: [1], rating: 5 });
   assert.equal(out.result.isError, true);
   assert.match(out.text, /BookOrbit error \(403\) on \/books\/bulk-set-rating/);
-  assert.match(out.text, /Hint: .*library_edit_metadata.*(per-user|personal)/);
+  assert.match(
+    out.text,
+    /Hint: The account lacks the BookOrbit permission library_edit_metadata/,
+  );
+  assert.doesNotMatch(out.text, /per-user|personal/);
   assert.equal(requests.length, 1);
 });
 
@@ -92,7 +114,9 @@ test("set_rating is annotated as a destructive, idempotent, closed-world write",
   });
   const description = config.description ?? "";
   assert.match(description, /^WRITE:/);
-  assert.match(description, /library_edit_metadata/);
+  assert.match(description, /half stars 0.5-5/);
+  assert.doesNotMatch(description, /library_edit_metadata/);
+  assert.match(description, /ratingExact/);
   assert.match(description, /locked/);
   assert.match(description, /skipped/);
   assert.match(description, /null clears/);

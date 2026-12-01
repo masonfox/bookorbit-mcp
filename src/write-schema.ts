@@ -100,13 +100,22 @@ export type SetReadStatusInput = z.input<typeof setReadStatusInputSchema>;
 
 export const setRatingInputShape = {
   bookIds: writeBookIds,
+  // ---- fork: BookOrbit v3.11 ----
+  // `PERSONAL_RATING_VALUES` (v3.11.0): half stars 0.5-5. Doubling is exact for
+  // every half step, so `Number.isInteger(v * 2)` matches the set precisely.
   rating: z
     .number()
-    .int()
-    .min(1)
+    .min(0.5)
     .max(5)
+    .refine(
+      (value) => Number.isInteger(value * 2),
+      "Use a half-star step (0.5, 1, 1.5 … 5)",
+    )
     .nullable()
-    .describe("Whole stars 1-5, or null to clear the rating. Required."),
+    .describe(
+      "Half stars 0.5-5 (0.5, 1, 1.5 … 5), or null to clear the rating. Required.",
+    ),
+  // ---- end fork: BookOrbit v3.11 ----
 };
 export const setRatingInputSchema = z.object(setRatingInputShape);
 export type SetRatingInput = z.input<typeof setRatingInputSchema>;
