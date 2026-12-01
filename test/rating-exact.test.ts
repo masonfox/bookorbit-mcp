@@ -175,16 +175,28 @@ test("book-list items carry rating and ratingExact only when BookOrbit sends a r
     json({
       query: "syn",
       books: {
-        items: [{ item: card, matchedField: "title", matchedText: "Syn" }],
-        total: 1,
+        items: [
+          { item: card, matchedField: "title", matchedText: "Syn" },
+          {
+            item: { ...card, id: 8, rating: 4, ratingExact: 3.5 },
+            matchedField: "title",
+            matchedText: "Syn",
+          },
+        ],
+        total: 2,
       },
       authors: { items: [], total: 0 },
       series: { items: [], total: 0 },
     }),
   );
-  const hit = (await tools(search.client).call("search_library", { query: "syn" })).data
-    .books.items[0].item;
+  const hits = (await tools(search.client).call("search_library", { query: "syn" })).data
+    .books.items;
+  const hit = hits[0].item;
   assert.equal(hit.bookId, 7);
   assert.equal(Object.hasOwn(hit, "rating"), false);
   assert.equal(Object.hasOwn(hit, "ratingExact"), false);
+  const rated = hits[1].item;
+  assert.equal(rated.bookId, 8);
+  assert.equal(rated.rating, 4);
+  assert.equal(rated.ratingExact, 3.5);
 });
