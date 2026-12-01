@@ -2,7 +2,7 @@
 
 ## 1. Baseline
 
-- [ ] 1.1 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` on the branch before any change. Verify that all five pass, and record the test count.
+- [x] 1.1 Run `npm ci`, then `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` on the branch before any change. Verify that all five pass, and record the test count.
 
 ## 2. B1: half-star `set_rating`
 

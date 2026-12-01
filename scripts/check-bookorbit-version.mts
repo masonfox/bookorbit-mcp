@@ -73,7 +73,11 @@ function writeState(state: State): void {
 
 /** Strict semver compare for "vX.Y.Z" tags (BookOrbit's tagging convention). Returns >0 if a>b. */
 function compareVersions(a: string, b: string): number {
-  const parse = (v: string) => v.replace(/^v/, "").split(".").map((n) => parseInt(n, 10));
+  const parse = (v: string) =>
+    v
+      .replace(/^v/, "")
+      .split(".")
+      .map((n) => parseInt(n, 10));
   const [a1, a2, a3] = parse(a);
   const [b1, b2, b3] = parse(b);
   if (a1 !== b1) return a1 - b1;
@@ -87,7 +91,10 @@ async function fetchLatestRelease(): Promise<{
   body: string;
 }> {
   const res = await fetch(RELEASES_API, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "bookorbit-mcp-version-watch" },
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "bookorbit-mcp-version-watch",
+    },
   });
   if (!res.ok) {
     throw new Error(

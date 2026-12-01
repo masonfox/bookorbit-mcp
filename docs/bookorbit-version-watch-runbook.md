@@ -45,10 +45,10 @@ cron/launchd (Mac mini, weekly)
 
 Two scripts, each committed to the bookorbit-mcp repo:
 
-| Script | Runs on | Job |
-| --- | --- | --- |
-| `scripts/check-bookorbit-version.mts` | windows-pc, inside the repo | Detect + record state only |
-| `scripts/bookorbit-version-cron.sh` | Mac mini | Orchestrate: SSH to run the check, parse its result, create the kanban task |
+| Script                                | Runs on                     | Job                                                                         |
+| ------------------------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| `scripts/check-bookorbit-version.mts` | windows-pc, inside the repo | Detect + record state only                                                  |
+| `scripts/bookorbit-version-cron.sh`   | Mac mini                    | Orchestrate: SSH to run the check, parse its result, create the kanban task |
 
 ### 1. Version detection signal
 
@@ -57,12 +57,13 @@ Two scripts, each committed to the bookorbit-mcp repo:
 `tag_name` (semver, e.g. `v3.11.0`), `html_url`, and `body` (release notes).
 
 Rejected alternatives and why:
+
 - **Changelog URL / release-notes page scrape** — BookOrbit's changelog is generated from
   the same GitHub Releases, so the API is the same data with none of the HTML-parsing
   fragility.
 - **API version header on a live BookOrbit instance** — would require Mason's own BookOrbit
   server to already be on the new version, which defeats the purpose (we want to know
-  *before* upgrading whether the MCP will need work, not find out after).
+  _before_ upgrading whether the MCP will need work, not find out after).
 - **`releases.atom` feed** — kept as the documented fallback inside
   `check-bookorbit-version.mts`'s error message for if/when the REST API starts
   rate-limiting; not used as the primary signal because it's XML and the REST API is already
@@ -82,7 +83,7 @@ Rejected alternatives and why:
 }
 ```
 
-`trackedVersion` is the version the MCP has actually been *evaluated* against (matches
+`trackedVersion` is the version the MCP has actually been _evaluated_ against (matches
 `docs/coverage-review-2026-11.md`'s Outcome section today: v3.10.0). It is NOT the same as
 the MCP's own `SERVER_VERSION` (`src/version.ts`, currently `0.4.0-fox.2`) — that's the MCP
 package version, unrelated to which BookOrbit release it's been checked against. A gap-audit
@@ -101,7 +102,7 @@ real gap instead of a synthetic one.
 **Not a script.** The evaluation (diffing BookOrbit's source between two tags, judging which
 changes affect which MCP tools, writing the `docs/coverage-review-*.md` tables) requires the
 same kind of judgment a coding agent brings to the existing manual process — it is not a
-mechanical diff. The weekly workflow's script only decides *whether* an evaluation is needed;
+mechanical diff. The weekly workflow's script only decides _whether_ an evaluation is needed;
 the evaluation itself runs as a normal dev-profile kanban task, executed under the `dev` bot's
 existing `sdlc` skill (its own worktree/branch, commit-as-you-go, Multi Review loop), exactly
 like the already-running audit task `t_a9ae06a2`.
@@ -111,7 +112,7 @@ needs to run the same methodology as `docs/coverage-review-2026-11.md`: diff sco
 checkout between tags, not just release notes), where the MCP's tool coverage lives
 (`src/*-tools.ts`, `src/bookorbit-client.ts`), the output format (dated coverage-review doc
 with Breakages/Gaps tables), the `scripts/generate-route-catalog.mts` refresh step, the
-`.bookorbit-version-watch.json` bump, and — if gaps are found — to open a *separate*
+`.bookorbit-version-watch.json` bump, and — if gaps are found — to open a _separate_
 follow-up "implement fixes" task rather than implementing on the same branch (mirrors the
 existing `t_a9ae06a2` → `t_e4be1e04` split, keeping the audit-only task fast and reviewable on
 its own).
@@ -124,7 +125,7 @@ idempotency key is the retry/duplicate-run safety net: if the cron fires twice f
 release (manual re-run, launchd retry after a flaky SSH), the second call returns the existing
 task id instead of opening a duplicate.
 
-No other notification channel is used. The task landing on the board, assigned to `dev`, *is*
+No other notification channel is used. The task landing on the board, assigned to `dev`, _is_
 the notification — Mason already gets visibility into dev's board per the standing EM
 workflow, and dev's own escalation policy (routine progress is never pushed to Mason
 out-of-band) applies to this task exactly as it would to any other.
