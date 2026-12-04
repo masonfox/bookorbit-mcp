@@ -807,6 +807,34 @@ export class BookOrbitClient {
     return { httpStatus: res.status, collection: parsed.data };
   }
 
+  // ---- fork: BookOrbit v3.11 ----
+  /**
+   * Remove one of the user's own finished reads whose book was deleted
+   * (DELETE /reading-history/{attemptId}, 204; BookOrbit soft-deletes it).
+   * Anything else (another user's read, an existing book, an unfinished or
+   * already removed read) is a 404 `Read not found`. Sent once, never retried.
+   */
+  async deleteReadingHistoryEntry(
+    attemptId: number,
+  ): Promise<{ httpStatus: number; attemptId: number }> {
+    assertRange(attemptId, 1, Number.MAX_SAFE_INTEGER, "attemptId");
+    const res = await this.sendWrite(
+      `/reading-history/${attemptId}`,
+      "DELETE",
+      undefined,
+      "removing the read",
+    );
+    await res.body?.cancel().catch(() => undefined);
+    // BookOrbit confirms the removal only with 204; any other 2xx (or a
+    // redirect followed to a 200 page) is not a confirmation. Never resent.
+    if (res.status !== 204)
+      throw new WriteNotConfirmedError(
+        `Could not confirm removing the read; BookOrbit answered ${res.status} instead of 204 No Content (it may or may not have removed it).`,
+      );
+    return { httpStatus: res.status, attemptId };
+  }
+  // ---- end fork: BookOrbit v3.11 ----
+
   // ---- fork: admin API surface ----
   // Generic requests for the opt-in admin tools (src/admin-*.ts). Paths are
   // relative to /api/v1 and may carry a query string. Kept in one block so

@@ -157,7 +157,7 @@ test("checkPath allows unknown routes with a not-in-catalog warning", () => {
   const check = allowed(checkPath("GET", "/does-not-exist"));
   assert.equal(check.path, "/does-not-exist");
   assert.equal(check.route, undefined);
-  assert.match(check.warning ?? "", /not found in the BookOrbit v3\.10\.0 route catalog/);
+  assert.match(check.warning ?? "", /not found in the BookOrbit v3.11.0 route catalog/);
 
   const write = allowed(checkPath("PUT", "/does-not-exist/9"));
   assert.match(write.warning ?? "", /PUT \/does-not-exist\/9/);

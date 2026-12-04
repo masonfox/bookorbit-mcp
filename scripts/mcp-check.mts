@@ -13,7 +13,12 @@ const cache = await mkdtemp(join(tmpdir(), "bookorbit-smoke-"));
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [fileURLToPath(new URL("../dist/server.js", import.meta.url))],
-  env: { ...process.env, CACHE_DIR: cache } as Record<string, string>,
+  // This check pins the base (non-admin) tool surface, so admin tools stay off even when
+  // .env enables them.
+  env: { ...process.env, CACHE_DIR: cache, BOOKORBIT_ADMIN_TOOLS: "false" } as Record<
+    string,
+    string
+  >,
   stderr: "pipe",
 });
 const client = new Client({ name: "bookorbit-smoke", version: "0.2.0" });
@@ -32,13 +37,14 @@ try {
     "add_books_to_collection",
     "create_collection",
     "delete_collection",
+    "delete_reading_history_entry",
     "remove_books_from_collection",
     "request_book",
     "set_rating",
     "set_read_status",
     "update_collection",
   ];
-  assert.equal(tools.length, 60);
+  assert.equal(tools.length, 61);
   assert.deepEqual(
     tools
       .filter((tool) => tool.annotations?.readOnlyHint !== true)
@@ -72,6 +78,7 @@ try {
   if (result.books.length) {
     const bookId = result.books[0].bookId;
     const book = await check("get_book", { bookId });
+    assert.ok("ratingExact" in book, "get_book output has ratingExact");
     const file = book.files.find((file: { format: string }) => file.format === "epub");
     assert.ok(file);
     const args = { bookId, fileId: file.fileId };

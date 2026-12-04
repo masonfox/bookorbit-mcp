@@ -14,6 +14,9 @@ import {
   setReadStatusInputShape,
   updateCollectionInputShape,
 } from "./write-schema.js";
+// ---- fork: BookOrbit v3.11 ----
+import { deleteReadingHistoryEntryInputShape } from "./write-schema.js";
+// ---- end fork: BookOrbit v3.11 ----
 import { errorText, fail, ok, type ToolResult } from "./tool-utils.js";
 
 /** A write that replaces existing state; repeating it converges. */
@@ -128,10 +131,11 @@ export function registerWriteTools(server: McpServer, client: BookOrbitClient): 
       title: "Set rating",
       annotations: OVERWRITE_ANNOTATIONS,
       description:
-        `WRITE: Set the user's own star rating on 1-${MAX_WRITE_BOOK_IDS} books (POST /books/bulk-set-rating): whole stars 1-5, or null clears it. ` +
+        // ---- fork: BookOrbit v3.11 ---- half stars; v3.11.0 removed the permission gate.
+        `WRITE: Set the user's own star rating on 1-${MAX_WRITE_BOOK_IDS} books (POST /books/bulk-set-rating): half stars 0.5-5, or null clears it (half stars need BookOrbit v3.11+). ` +
         "The rating is personal (per-user; other users' ratings are untouched) and is also stored on the user's latest completed read of each book. " +
-        "BookOrbit still requires the library_edit_metadata permission (an API key must be a write key granted it). " +
-        "Books whose rating field is locked by an editor are skipped silently; BookOrbit does not report which, so confirm with get_book. " +
+        "Books whose rating field is locked by an editor are skipped silently; BookOrbit does not report which, so confirm with get_book's ratingExact. " +
+        // ---- end fork: BookOrbit v3.11 ----
         "Atomic: on a refusal nothing changes. Never retried automatically.",
       inputSchema: setRatingInputShape,
     },
@@ -143,7 +147,9 @@ export function registerWriteTools(server: McpServer, client: BookOrbitClient): 
             httpStatus: result.httpStatus,
             rating: input.rating,
             bookIds: result.bookIds,
-            note: "BookOrbit returns no per-book result and silently skips books whose rating is locked; read ratings back with get_book.",
+            // ---- fork: BookOrbit v3.11 ----
+            note: "BookOrbit returns no per-book result and silently skips books whose rating is locked; read ratings back with get_book (ratingExact holds half stars).",
+            // ---- end fork: BookOrbit v3.11 ----
           });
         },
         (error) =>
@@ -152,6 +158,35 @@ export function registerWriteTools(server: McpServer, client: BookOrbitClient): 
             : "The rating write is atomic, so no rating changed.",
       ),
   );
+  // ---- fork: BookOrbit v3.11 ----
+  server.registerTool(
+    "delete_reading_history_entry",
+    {
+      title: "Delete a reading history entry",
+      annotations: OVERWRITE_ANNOTATIONS,
+      description:
+        "WRITE: Remove one of the user's own finished reads from reading history (DELETE /reading-history/{attemptId}; BookOrbit v3.11+). " +
+        "Only reads whose bookId is null (the book was deleted from the library) can be removed; reads of existing books, other users' reads and unfinished reads are a 404. " +
+        "Take the attemptId from get_reading_history. BookOrbit soft-deletes the entry, which then leaves history and its totals. Never retried automatically.",
+      inputSchema: deleteReadingHistoryEntryInputShape,
+    },
+    async ({ attemptId }) =>
+      writeGuard(
+        async () => {
+          const result = await client.deleteReadingHistoryEntry(attemptId);
+          return ok({
+            httpStatus: result.httpStatus,
+            attemptId: result.attemptId,
+            removed: true,
+          });
+        },
+        (error) =>
+          error instanceof WriteNotConfirmedError
+            ? "The removal is unconfirmed; check get_reading_history before trying again (a repeat returns 404 if the first one succeeded)."
+            : undefined,
+      ),
+  );
+  // ---- end fork: BookOrbit v3.11 ----
   server.registerTool(
     "create_collection",
     {

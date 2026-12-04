@@ -1,6 +1,6 @@
 # Reading history
 
-The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every route below. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
+The signed-in user's finished reads: completed, skimmed or abandoned reading attempts across the library. Feature flag `reading-history` (BookOrbit v3.6+). The controller has no permission or App Attest guard, so sessions and API keys (including read keys) can call every `GET` route below; the `DELETE` route needs any authenticated session (password login or static session token) or a write-access API key; read keys cannot call it. Whole-history views leave out libraries hidden from Stats; a request for one `bookId` uses every visible library. Results are live and uncached.
 
 These tools replace the removed `get_reading_activity` where possible: see [reading activity](reading-activity.md) for the App-Attest-guarded routes that have no replacement.
 
@@ -41,6 +41,7 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
 | `progressPercent`                               | 0–100, for skimmed and abandoned reads.                                  |
 | `sessions`, `seconds`, `sources`                | Session count, reading seconds, and apps/devices (`web`, `koreader`, …). |
 | `rating`                                        | 1–5; the latest completed read falls back to the book's rating.          |
+| `ratingExact`                                   | v3.11+: half-star value, or null for a whole star; see below.            |
 | `highlightCount`, `journalCount`, `removedAt`   | Marks made during the read; when the book was removed.                   |
 
 ```json
@@ -78,7 +79,8 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
       "sessions": 12,
       "seconds": 36000,
       "sources": ["web", "koreader"],
-      "rating": 4,
+      "rating": 5,
+      "ratingExact": 4.5,
       "highlightCount": 3,
       "journalCount": 0,
       "removedAt": null
@@ -86,6 +88,8 @@ Each item (`ReadingHistoryItem`) is returned with `id` renamed to **`attemptId`*
   ]
 }
 ```
+
+Each MCP read also has `ratingExact`. The MCP resolves `ratingExact` to BookOrbit's `ratingExact` when it is a number, otherwise to `rating` (null when unrated), so it is always the rating to read. `rating` keeps BookOrbit's whole-star value.
 
 ## `GET /api/v1/reading-history/summary`
 
@@ -96,5 +100,16 @@ MCP tool: `get_reading_history_summary(year?, quarter?)`. Both absent means all 
 ## `GET /api/v1/reading-history/{attemptId}/marks`
 
 MCP tool: `get_reading_history_marks(attemptId)`. A bounded preview: at most 3 highlights (`{ id, text, note, color, chapterTitle, createdAt }`) and 2 journal entries (`{ id, body, chapterTitle, createdAt }`) made between the read's start and finish; `highlightCount` and `journalCount` are the totals. A read whose book was deleted, or that has no `endedOn`, returns zeros and empty arrays. Another user's attempt is 404 `Read not found`; the MCP hint points to `get_reading_history`.
+
+## `DELETE /api/v1/reading-history/{attemptId}`
+
+MCP tool: `delete_reading_history_entry(attemptId)` (`WRITE:`, BookOrbit v3.11+). Verified against the v3.11.0 `ReadingHistoryController.remove` and `softDeleteRemovedBookRead`. There is no permission decorator, but it is a write: a read API key is refused (`readKeySafe: false` in the route catalog), so it needs any authenticated session (password login or static session token) or a write-access API key; read keys cannot call it.
+
+- **What it removes:** one finished read, by soft delete (`deletedAt` is set). It matches only when the attempt id is the caller's own, its `bookId` is null (the book was deleted), its `outcome` is set (finished), it is not already removed, and it is in a visible library.
+- **Response:** `204 No Content`. The MCP returns `{ httpStatus, attemptId, removed: true }` only for a 204. Another successful (2xx) status, including a redirect followed to a 200 page, is reported as unconfirmed, with the same `get_reading_history` note as a 5xx, and is never resent. BookOrbit does not redirect this route, but the client follows redirects for every request (fetch's default, shared by all tools): a proxy answering 307 or 308 would have the DELETE sent to the redirect target, and a 204 from there is reported as removed. Set `BOOKORBIT_URL` to the final origin so no redirect is involved. A 4xx is an ordinary tool error (a 404 carries the hint below); 5xx responses and timeouts are unconfirmed as described under **Never retried**.
+- **Not found:** any miss is 404 `Read not found`, including a read of a book that still exists. The tool error's hint explains the null-`bookId` rule and points to `get_reading_history`. A v3.10 server has no such route and also answers 404.
+- **Never retried.** After a 5xx, timeout or dropped connection the outcome is unconfirmed; check `get_reading_history` before trying again (a repeat is a 404 if the first one succeeded). The tool is annotated destructive and idempotent. With password login, a 401 (refused by the authentication guard, so not applied) is followed by one re-login and one re-send of the same request, as for every authenticated request; that is not a retry. A static token or API key is never re-sent.
+
+`attemptId` is the `attemptId` of a `get_reading_history` read whose `bookId` is null.
 
 `PATCH /reading-history/{attemptId}/rating` is a write and is not used.

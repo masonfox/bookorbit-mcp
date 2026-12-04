@@ -67,24 +67,24 @@ A single-book `PATCH /api/v1/books/{id}/status` also exists and returns the resu
 
 ## `POST /api/v1/books/bulk-set-rating`
 
-`set_rating(bookIds, rating)`. Sources: the [bulk rating DTO](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book/dto/bulk-set-rating.dto.ts) and `bulkSetRating` in the [book service](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/book/book.service.ts).
+`set_rating(bookIds, rating)`. Sources (BookOrbit v3.11.0): the [bulk rating DTO](https://github.com/bookorbit/bookorbit/blob/v3.11.0/server/src/modules/book/dto/bulk-set-rating.dto.ts), `PERSONAL_RATING_VALUES` in [`packages/types/src/book.ts`](https://github.com/bookorbit/bookorbit/blob/v3.11.0/packages/types/src/book.ts), `server/src/common/utils/rating.utils.ts`, and `bulkSetRating` in the [book service](https://github.com/bookorbit/bookorbit/blob/v3.11.0/server/src/modules/book/book.service.ts).
 
-- **Permission:** `library_edit_metadata`, although the rating is personal. Without it: 403 `Missing permission: library_edit_metadata`, and the tool error's hint says so. An API key must be a write key **granted** that permission. A demo-restricted account gets 403 `Demo-restricted account cannot perform bulk edits`.
-- **Body:** `{ bookIds, rating }`. `rating` is an integer 1–5 (whole stars; `3.5` is a 400) or `null` to clear. The controller passes `dto.rating ?? null`, so **omitting `rating` also clears it**; the MCP makes `rating` required and always sends it, `null` included.
-- **What is stored:** one transaction upserts the user's row in `user_book_ratings` and sets `rating` on the user's latest completed reading attempt of each book. No shared book metadata and no other user's rating changes.
+- **Permission:** none since BookOrbit v3.11.0, which removed the `library_edit_metadata` gate (v3.10 required it). Any user with access to the books can rate them; an API key must be a write key. A demo-restricted account gets 403 `Demo-restricted account cannot perform bulk edits`. A 403 naming a missing permission gets the generic permission hint.
+- **Body:** `{ bookIds, rating }`. `rating` is one of the half-star `PERSONAL_RATING_VALUES` (0.5, 1, 1.5 … 5) or `null` to clear. `0` and quarter steps are a 400, and a v3.10 server accepts only whole stars. The MCP validates the same set before sending. Its published input schema shows only the 0.5–5 range (the half-step rule is in the field description and checked at runtime), so a schema-only client may build 4.25 and get a validation error with nothing sent. The controller passes `dto.rating ?? null`, so **omitting `rating` also clears it**; the MCP makes `rating` required and always sends it, `null` included.
+- **What is stored:** one transaction upserts the user's row in `user_book_ratings` and sets `rating` on the user's latest completed reading attempt of each book. BookOrbit stores `rating = Math.round(value)`, and `ratingExact` holds the value for half stars and `null` for whole stars. MCP reads report the resolved half-star value as `ratingExact`. No shared book metadata and no other user's rating changes.
 - **Locked ratings:** books whose book-level metadata lock on `rating` is set (by an editor) are skipped silently. The response does not report them, so the MCP cannot either; read the books back with `get_book`.
 - **Response:** `204 No Content`. The MCP returns `{ httpStatus, rating, bookIds, note }`.
 - **Duplicates:** the access check de-duplicates IDs but the insert does not, so a repeated ID makes Postgres refuse the upsert with a 500. The MCP de-duplicates before sending.
 
 ### Errors
 
-| Status | errorCode           | When                                                                |
-| ------ | ------------------- | ------------------------------------------------------------------- |
-| 400    | none                | validation: `rating` outside 1–5 or not an integer                  |
-| 403    | none                | missing `library_edit_metadata`, demo-restricted, or library access |
-| 403    | `API_KEY_READ_ONLY` | read-only API key                                                   |
-| 404    | none                | unknown book ID (`One or more books were not found`)                |
-| 500    | none                | duplicate IDs (prevented by the MCP)                                |
+| Status | errorCode           | When                                                 |
+| ------ | ------------------- | ---------------------------------------------------- |
+| 400    | none                | validation: `rating` not a half-star value 0.5–5     |
+| 403    | none                | demo-restricted, or library access                   |
+| 403    | `API_KEY_READ_ONLY` | read-only API key                                    |
+| 404    | none                | unknown book ID (`One or more books were not found`) |
+| 500    | none                | duplicate IDs (prevented by the MCP)                 |
 
 The write is atomic, so after a refusal no rating changed; the tool error says so. After a 5xx, timeout or lost connection the outcome is unconfirmed: either every unlocked book changed or none did, so check with `get_book` before trying again. Replay is harmless (the only repeated side effect is an achievement event), so the tool is annotated idempotent, but it is never retried automatically.
 

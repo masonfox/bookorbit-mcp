@@ -4,6 +4,9 @@ import type { BookOrbitClient } from "./bookorbit-client.js";
 import { queryBooksInputShape } from "./query-schema.js";
 import { pageInputShape, positiveId } from "./tool-inputs.js";
 import { READ_ONLY_ANNOTATIONS, guard, ok, shapeBookListItem } from "./tool-utils.js";
+// ---- fork: BookOrbit v3.11 ----
+import { exactRating } from "./tool-utils.js";
+// ---- end fork: BookOrbit v3.11 ----
 
 /** Current read-only discovery and personal-history API additions. */
 export function registerDiscoveryTools(server: McpServer, client: BookOrbitClient): void {
@@ -156,7 +159,12 @@ export function registerDiscoveryTools(server: McpServer, client: BookOrbitClien
           total: data.total,
           page: data.page,
           pageSize: data.pageSize,
-          attempts: data.items,
+          // ---- fork: BookOrbit v3.11 ---- resolved half-star rating per attempt
+          attempts: data.items.map((item) => ({
+            ...item,
+            ratingExact: exactRating(item),
+          })),
+          // ---- end fork: BookOrbit v3.11 ----
         });
       }),
   );

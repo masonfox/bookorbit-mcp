@@ -36,6 +36,10 @@ export interface BookDetail {
   seriesMemberships?: SeriesMembership[];
   readStatus?: ReadStatus | null;
   rating?: number | null;
+  // ---- fork: BookOrbit v3.11 ----
+  /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
+  ratingExact?: number | null;
+  // ---- end fork: BookOrbit v3.11 ----
   personalNote?: string | null;
   personalNoteUpdatedAt?: string | null;
   pageCount?: number | null;
@@ -235,6 +239,10 @@ export interface BookListItem {
   updatedAt?: string | null;
   readStatus?: ReadStatus | null;
   rating?: number | null;
+  // ---- fork: BookOrbit v3.11 ----
+  /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
+  ratingExact?: number | null;
+  // ---- end fork: BookOrbit v3.11 ----
   readingProgress?: number | null;
   pageCount?: number | null;
   seriesMemberships?: SeriesMembership[];
@@ -632,6 +640,10 @@ export interface ReadingAttemptsPage {
     externalId: string | null;
     /** This read's own 1–5 stars; null when unrated. */
     rating?: number | null;
+    // ---- fork: BookOrbit v3.11 ----
+    /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
+    ratingExact?: number | null;
+    // ---- end fork: BookOrbit v3.11 ----
     totalSessions: number;
     totalSeconds: number;
     createdAt: string;
