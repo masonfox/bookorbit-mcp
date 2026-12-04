@@ -4,6 +4,9 @@ import type { BookOrbitClient } from "./bookorbit-client.js";
 import type { ReadingHistoryItem, ReadingProgressEntry } from "./api-schemas.js";
 import { pageInputShape, positiveId } from "./tool-inputs.js";
 import { READ_ONLY_ANNOTATIONS, guard, ok } from "./tool-utils.js";
+// ---- fork: BookOrbit v3.11 ----
+import { exactRating } from "./tool-utils.js";
+// ---- end fork: BookOrbit v3.11 ----
 
 const periodShape = {
   year: z
@@ -43,6 +46,9 @@ function shapeRead(r: ReadingHistoryItem) {
     seconds: r.seconds,
     sources: r.sources ?? [],
     rating: r.rating ?? null,
+    // ---- fork: BookOrbit v3.11 ----
+    ratingExact: exactRating(r),
+    // ---- end fork: BookOrbit v3.11 ----
     highlightCount: r.highlightCount ?? 0,
     journalCount: r.journalCount ?? 0,
     removedAt: r.removedAt ?? null,

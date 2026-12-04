@@ -66,7 +66,7 @@ bibliographic fields, authors, genres/tags, series memberships, ratings, attache
 per-user read status.
 **Auth:** Bearer JWT required.
 **Path params:** `id` (integer) — the book id.
-MCP `get_book` preserves library/author/series/file IDs, series memberships, collections, read status, rating, and custom metadata values for navigation and queries. Detail authors are objects; search and card authors are display-name arrays. Series indices are nullable string labels, including non-integer labels.
+MCP `get_book` preserves library/author/series/file IDs, series memberships, collections, read status, rating, and custom metadata values for navigation and queries. **Half-star ratings (BookOrbit v3.11+).** `get_book` and the book-list tools (`query_books`, `search_library` hits, browse, shelf, series, genre and collection listings) also return `ratingExact`. The MCP resolves `ratingExact` to BookOrbit's `ratingExact` when it is a number, otherwise to `rating` (null when unrated), so it is always the rating to read. `rating` keeps BookOrbit's whole-star value. Book-list items include `rating` and `ratingExact` only when BookOrbit's card has a `rating` key, so a missing rating is not reported as unrated. Detail authors are objects; search and card authors are display-name arrays. Series indices are nullable string labels, including non-integer labels.
 
 **Returns:** `application/json` — a single `BookDetailDto` object. Selected fields (the record
 is large; only the commonly used fields are listed):
@@ -90,7 +90,8 @@ is large; only the commonly used fields are listed):
 | `pageCount`                               | number \| null                      | Page count.                                                                  |
 | `seriesId` / `seriesName` / `seriesIndex` | number/string/string \| null        | Primary series membership.                                                   |
 | `seriesMemberships`                       | object[]                            | All series this book belongs to.                                             |
-| `rating`                                  | number \| null                      | The user's own rating.                                                       |
+| `rating`                                  | number \| null                      | The user's own rating, in whole stars (rounded since v3.11).                 |
+| `ratingExact`                             | number \| null                      | v3.11+: the half-star value (e.g. `4.5`), or null for a whole star.          |
 | `personalNote`                            | string \| null                      | The user's private note.                                                     |
 | `personalNoteUpdatedAt`                   | string \| null                      | When the note was last edited.                                               |
 | `communityRatings`                        | object[]                            | Ratings sourced from external providers.                                     |

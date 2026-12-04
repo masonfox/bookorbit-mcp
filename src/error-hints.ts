@@ -69,6 +69,13 @@ const NOT_FOUND_HINTS: Array<[RegExp, string]> = [
     /^\/reading-progress$/,
     "Check the bookId with search_books, or take a fileId from get_book.",
   ],
+  // ---- fork: BookOrbit v3.11 ----
+  // Only DELETE /reading-history/{id} uses the bare path; reads go to /marks.
+  [
+    /^\/reading-history\/\d+$/,
+    "The read was not found, is not yours, or its book still exists: only your own finished reads whose bookId is null (book deleted) can be removed. get_reading_history lists the candidates.",
+  ],
+  // ---- end fork: BookOrbit v3.11 ----
   [/^\/reading-history\/\d+/, "Use get_reading_history to find valid attemptId values."],
 ];
 
@@ -96,8 +103,11 @@ export function remediationHint(error: BookOrbitError): string | undefined {
     const permission = /Missing permission: ([a-z_]+(?: or [a-z_]+)*)/.exec(
       error.message,
     )?.[1];
-    if (permission === "library_edit_metadata" && path === "/books/bulk-set-rating")
-      return "BookOrbit requires the library_edit_metadata permission to set ratings, even though a rating is personal (per-user); ask an admin to grant it (an API key must also be granted it).";
+    // ---- fork: BookOrbit v3.11 ----
+    // v3.11.0 removed the library_edit_metadata gate from /books/bulk-set-rating,
+    // so its special-case hint is gone; a 403 there gets the generic hint below,
+    // which stays accurate if a later release reintroduces a permission.
+    // ---- end fork: BookOrbit v3.11 ----
     if (permission)
       return `The account lacks the BookOrbit permission ${permission}; ask an admin to grant it (an API key must also be granted it).`;
     if (/Cannot modify this collection/i.test(error.message))

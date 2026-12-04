@@ -20,6 +20,9 @@ import {
   shapeAnnotation,
   shapeLinkedBook,
 } from "./tool-utils.js";
+// ---- fork: BookOrbit v3.11 ----
+import { exactRating } from "./tool-utils.js";
+// ---- end fork: BookOrbit v3.11 ----
 import {
   annotationHubInputShape,
   bookAnnotationInputShape,
@@ -130,6 +133,9 @@ export function registerTools(
           seriesMemberships: b.seriesMemberships,
           readStatus: b.readStatus,
           rating: b.rating,
+          // ---- fork: BookOrbit v3.11 ----
+          ratingExact: exactRating(b),
+          // ---- end fork: BookOrbit v3.11 ----
           personalNote: b.personalNote,
           pageCount: b.pageCount,
           isbn10: b.isbn10,

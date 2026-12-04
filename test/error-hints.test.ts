@@ -74,7 +74,17 @@ test("bulk write refusals name the cause", async () => {
         "/books/bulk-set-rating",
       ),
     )) ?? "",
-    /library_edit_metadata.*personal/,
+    /^Hint: The account lacks the BookOrbit permission library_edit_metadata; ask an admin/,
+  );
+  assert.doesNotMatch(
+    (await hintOf(
+      new BookOrbitError(
+        "Missing permission: library_edit_metadata",
+        403,
+        "/books/bulk-set-rating",
+      ),
+    )) ?? "",
+    /personal/,
   );
   assert.match(
     (await hintOf(
@@ -184,3 +194,17 @@ test("a merged book points to the surviving book id from errorMeta", async () =>
   assert.deepEqual(error.errorMeta, { targetBookId: 44 });
   assert.match((await hintOf(error)) ?? "", /bookId 44/);
 });
+
+// ---- fork: BookOrbit v3.11 ----
+test("a 404 on DELETE /reading-history/<id> explains which reads can be removed", async () => {
+  assert.match(
+    (await hintOf(new BookOrbitError("Read not found", 404, "/reading-history/77"))) ??
+      "",
+    /not yours, or its book still exists.*bookId is null.*get_reading_history/,
+  );
+  assert.equal(
+    await hintOf(new BookOrbitError("Read not found", 404, "/reading-history/77/marks")),
+    "Hint: Use get_reading_history to find valid attemptId values.",
+  );
+});
+// ---- end fork: BookOrbit v3.11 ----

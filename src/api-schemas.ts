@@ -61,6 +61,10 @@ const metadata = {
   seriesMemberships: z.array(membership).optional(),
   readStatus: status.nullable().optional(),
   rating: nullableNumber.optional(),
+  // ---- fork: BookOrbit v3.11 ----
+  /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
+  ratingExact: nullableNumber.optional(),
+  // ---- end fork: BookOrbit v3.11 ----
   pageCount: nullableNumber.optional(),
   personalNote: nullableString.optional(),
   personalNoteUpdatedAt: nullableString.optional(),
@@ -406,6 +410,9 @@ export const attemptsPageSchema = z
           externalProvider: nullableString,
           externalId: nullableString,
           rating: z.number().nullish(),
+          // ---- fork: BookOrbit v3.11 ----
+          ratingExact: z.number().nullish(),
+          // ---- end fork: BookOrbit v3.11 ----
           totalSessions: z.number(),
           totalSeconds: z.number(),
           createdAt: z.string(),
@@ -590,6 +597,9 @@ const readingHistoryItemSchema = z
     seconds: z.number(),
     sources: z.array(z.string()).optional(),
     rating: nullableNumber.optional(),
+    // ---- fork: BookOrbit v3.11 ----
+    ratingExact: nullableNumber.optional(),
+    // ---- end fork: BookOrbit v3.11 ----
     highlightCount: z.number().optional(),
     journalCount: z.number().optional(),
     removedAt: nullableString.optional(),

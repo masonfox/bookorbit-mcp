@@ -20,6 +20,11 @@ import {
 /** Upstream v0.4.0 advertises 60 tools (`registerTools`). */
 const UPSTREAM_TOOL_COUNT = 60;
 
+/** Always-on fork tools in `registerTools` (BookOrbit v3.11: delete_reading_history_entry). */
+const FORK_USER_TOOL_COUNT = 1;
+/** `registerTools`: upstream 60 plus the v3.11 write (61); personal tools add 31 (92 admin off, 121 admin on). */
+const BASE_TOOL_COUNT = UPSTREAM_TOOL_COUNT + FORK_USER_TOOL_COUNT;
+
 /** Admin tools registered with BOOKORBIT_ADMIN_TOOLS on; CLAUDE.md quotes these counts. */
 const ADMIN_TOOL_COUNT = 29;
 const ADMIN_WRITE_TOOL_COUNT = 17;
@@ -51,7 +56,7 @@ test("admin off: tools/list is upstream plus personal tools and instructions are
   t.after(server.close);
   const { tools } = await server.mcp.listTools();
   const names = tools.map((tool) => tool.name);
-  assert.equal(upstreamToolNames().length, UPSTREAM_TOOL_COUNT);
+  assert.equal(upstreamToolNames().length, BASE_TOOL_COUNT);
   assert.equal(names.length, defaultToolNames().length);
   assert.deepEqual([...names].sort(), [...defaultToolNames()].sort());
   assert.equal(server.mcp.getInstructions(), SERVER_INSTRUCTIONS);
@@ -129,6 +134,8 @@ test("admin tool counts by kind (reported for CLAUDE.md)", () => {
     configs.get(name)!.description?.startsWith("WRITE:"),
   );
   assert.equal(names.length, ADMIN_TOOL_COUNT);
+  assert.equal(BASE_TOOL_COUNT, 61);
+  assert.equal(BASE_TOOL_COUNT + PERSONAL_TOOL_COUNT + ADMIN_TOOL_COUNT, 121);
   assert.equal(writes.length, ADMIN_WRITE_TOOL_COUNT);
 });
 
@@ -139,7 +146,7 @@ test("personal tool counts by kind (reported for CLAUDE.md)", () => {
   );
   assert.equal(names.length, PERSONAL_TOOL_COUNT);
   assert.equal(writes.length, PERSONAL_WRITE_TOOL_COUNT);
-  assert.equal(defaultToolNames().length, UPSTREAM_TOOL_COUNT + PERSONAL_TOOL_COUNT);
+  assert.equal(defaultToolNames().length, BASE_TOOL_COUNT + PERSONAL_TOOL_COUNT);
 });
 
 test("personal tools: WRITE label matches readOnlyHint, and no name collides", () => {

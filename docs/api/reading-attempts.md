@@ -12,8 +12,11 @@ MCP tool: `get_reading_attempts(bookId, page?, pageSize?)`. The server checks bo
 | `origin`                         | `manual`, `bookorbit`, `kobo`, `koreader`, `hardcover`, or `migration`. |
 | `externalProvider`, `externalId` | Nullable source references.                                             |
 | `rating`                         | This read's own 1–5 stars, or null (BookOrbit v3.6+).                   |
+| `ratingExact`                    | v3.11+: the half-star value, or null for a whole star.                  |
 | `totalSessions`, `totalSeconds`  | Session count and duration in seconds.                                  |
 | `createdAt`, `updatedAt`         | Stored timestamps.                                                      |
+
+MCP `get_reading_attempts` passes each attempt through and sets `ratingExact` on it. The MCP resolves `ratingExact` to BookOrbit's `ratingExact` when it is a number, otherwise to `rating` (null when unrated), so it is always the rating to read.
 
 This tool only reads attempts; the write tools below create, edit and delete them. Results remain live and uncached.
 
