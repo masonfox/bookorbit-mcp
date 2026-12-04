@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased (fork, close-api-gaps)
+
+Closes the gaps in `API_GAP_REPORT.md`. See [docs/api-gap-resolution.md](docs/api-gap-resolution.md) for what was resolved and what was deferred, with reasons.
+
+- Fixed `get_library_statistic`: `granularity`/`range` are sent only for `books-added-over-time` and refused before sending for other kinds, which BookOrbit rejects with 400.
+- Fixed `get_reading_statistic`: parameters follow each kind's DTO (`session-timeline` takes `year`/`week`; `goal-trajectory` takes `days`, `comparePrevious`, `goalBooks`; the rest take `days`, `comparePrevious`). Others are refused before sending.
+- `get_book_request` and `list_my_book_requests` return `download.downloadId`.
+- Route catalog: `@Sse` routes are included (987 entries), and a trailing `*` path segment matches the rest of the path. `api_get` closes `text/event-stream` responses at once with an error, and takes an optional JSON `body` for read-safe POSTs.
+- 31 always-on personal tools (22 writes, 9 reads): `manage_book_requests`, `set_book_request_language`, `cancel_book_request_download`, `get_book_request_sources`; `create_annotation`, `update_annotation`, `delete_annotation`, `purge_annotation`, `bulk_update_annotations`, `create_bookmark`, `update_bookmark`, `delete_bookmark`, `export_annotations`; `create_reading_attempt`, `update_reading_attempt`, `delete_reading_attempt`, `start_reread`, `set_read_rating`, `set_personal_note`; `get_smart_scope`, `create_smart_scope`, `update_smart_scope`, `delete_smart_scope`, `reorder_smart_scopes`, `reorder_collections`, `get_collection_membership`; `list_notifications`, `get_achievements`, `get_browse_counts`, `list_metadata_providers`, `get_audiobook_state`. Writes are sent once, never retried, and report unconfirmed outcomes. 91 tools by default, 120 with admin tools.
+
 ## 0.4.0 — 2026-11-27
 
 - Password login cooldown: after BookOrbit rejects the login (401/403/429), the client fails fast for 60 s (or Retry-After) instead of retrying the login on every tool call.

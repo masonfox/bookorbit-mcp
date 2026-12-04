@@ -2003,6 +2003,14 @@
   },
   {
     "method": "GET",
+    "path": "/authors/metadata/stream",
+    "handler": "AuthorsController.streamMetadata",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
     "path": "/book-dock/docks",
     "handler": "LibraryDockController.listUploadTargets",
     "permissions": [
@@ -5334,6 +5342,16 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "GET",
+    "path": "/hardcover/sync/stream",
+    "handler": "HardcoverController.getSyncStatusStream",
+    "permissions": [
+      "hardcover_sync"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "POST",
     "path": "/hardcover/validate-token",
     "handler": "HardcoverController.validateToken",
@@ -6432,6 +6450,14 @@
     "permissions": [
       "manage_metadata_config"
     ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/metadata-fetch/stream",
+    "handler": "MetadataFetchController.stream",
+    "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -8223,6 +8249,16 @@
     "method": "GET",
     "path": "/storygraph/sync/status",
     "handler": "StorygraphController.getSyncStatus",
+    "permissions": [
+      "storygraph_sync"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/storygraph/sync/stream",
+    "handler": "StorygraphController.getSyncStatusStream",
     "permissions": [
       "storygraph_sync"
     ],

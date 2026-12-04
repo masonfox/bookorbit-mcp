@@ -14,9 +14,9 @@ All endpoints require a Bearer JWT or an API key (see [authentication](authentic
 **Auth:** Bearer JWT required.
 **Query params:**
 
-| Param     | Type   | Required | Description                                                                                                                                                         |
-| --------- | ------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bookIds` | string | no       | Comma-separated book ids. When present, each returned collection also gets a `memberCount` — how many of those ids are already in it (for "add to collection" UIs). |
+| Param     | Type   | Required | Description                                                                                                                                                                                                                                                                                  |
+| --------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bookIds` | string | no       | Comma-separated book ids. When present, each returned collection also gets a `memberCount` — how many of those ids are already in it (for "add to collection" UIs). With `bookIds`, only the caller's own collections are listed; see [membership](#membership-get-apiv1collectionsbookids). |
 
 **Returns:** `application/json` — a bare array of `Collection` (not a page envelope).
 
@@ -204,4 +204,64 @@ Order: the ownership check, then book resolution (an unknown ID is 404 `One or m
 // request
 { "bookIds": [101, 102, 103] }
 // 201 (POST) / 200 (DELETE): the collection, bookCount updated
+```
+
+## Order and membership
+
+Verified against the same v3.10.0 controller and service, the [reorder DTO](https://github.com/bookorbit/bookorbit/blob/v3.10.0/server/src/modules/collection/dto/reorder-collections.dto.ts) and the collection repository. Examples are synthetic.
+
+| MCP tool                             | Route                               | Status | Annotations                 |
+| ------------------------------------ | ----------------------------------- | ------ | --------------------------- |
+| `reorder_collections(order)`         | `POST /api/v1/collections/reorder`  | 204    | not destructive, idempotent |
+| `get_collection_membership(bookIds)` | `GET /api/v1/collections?bookIds=…` | 200    | read-only                   |
+
+### `POST /api/v1/collections/reorder`
+
+Body `{ "order": [{ "id": 7, "displayOrder": 0 }, …] }`: non-empty, `id` integer ≥ 1, `displayOrder` integer ≥ 0. The DTO has no uniqueness rule, but the service refuses duplicate IDs with 400 `Duplicate collection IDs are not allowed in reorder payload`; the MCP takes `[{ collectionId, displayOrder }]` and refuses duplicates before sending. 204 with no body. `reorder_collections` is a `WRITE:` tool, sent once and never retried; after an unconfirmed outcome check `list_collections`.
+
+- **Partial lists are allowed.** Only the listed collections are updated; the others keep their `displayOrder`. Lists sort by `displayOrder`, then `name`.
+- **Only your own collections**, even for a superuser (`WHERE id = ? AND userId = <you>`).
+- **All or nothing.** If any listed ID is not a collection you own, the transaction is rolled back and BookOrbit answers 403 `Cannot reorder one or more collections`; nothing changes. (The [smart-scope reorder](smart-scopes.md#post-apiv1smart-scopesreorder) is not atomic.)
+
+```json
+// request
+{
+  "order": [
+    { "id": 7, "displayOrder": 0 },
+    { "id": 3, "displayOrder": 1 }
+  ]
+}
+// 204
+```
+
+### Membership: `GET /api/v1/collections?bookIds=…`
+
+`get_collection_membership` uses the `bookIds` form of [`GET /collections`](#get-apiv1collections). The controller's `parseBookIdsQuery` splits **one comma-separated value** (`?bookIds=101,102`; a repeated key is not supported), trims each part, refuses an empty part or anything but an integer ≥ 1 with 400 `bookIds must be a comma-separated list of positive integers`, and de-duplicates. Upstream has no count limit; the MCP accepts 1–50 IDs and drops duplicates.
+
+**Returns** (200): a bare array of the **caller's own** collections (public collections of other users are not included), ordered by `displayOrder` then name. Each row is the collection (`id`, `userId`, `name`, `icon`, `description`, `isPublic`, `isOwner`, `coverAspectRatio`, `syncToKobo`, `displayOrder`, `createdAt`, `updatedAt`) plus `bookCount` (books the caller can see) and `memberCount`: how many of the given books are in that collection, counting only books the caller can see that are not still processing. It is a count per collection, not a per-book list: `memberCount` equal to the number of IDs means every given book is in it. The MCP returns `{ bookIds, collections }`.
+
+Book IDs are not checked: an unknown ID, or a book the caller cannot see, simply counts as 0. Being a GET, the route works with a read-only API key and is retried once on 502/503/504 like any read.
+
+**Why not `POST /collections/membership`.** The web client's "add to collection" sheet uses `POST /collections/membership` (`CollectionBooksDto`: `bookIds` or a `query` selection). For explicit IDs it calls the same repository query (`findAllOwnedForUserWithMembership`), so the membership counts are identical; it differs only in returning raw rows (no `isOwner`, `coverAspectRatio` not normalized), in answering 404/403 for unknown or unreachable books, and in not being `@KeyReadSafe`, so a read-only key gets 403 `API_KEY_READ_ONLY`. The MCP does not call it.
+
+```json
+// GET /api/v1/collections?bookIds=101,102
+[
+  {
+    "id": 7,
+    "name": "Summer reading",
+    "isOwner": true,
+    "displayOrder": 0,
+    "bookCount": 12,
+    "memberCount": 2
+  },
+  {
+    "id": 3,
+    "name": "Favourites",
+    "isOwner": true,
+    "displayOrder": 1,
+    "bookCount": 40,
+    "memberCount": 0
+  }
+]
 ```

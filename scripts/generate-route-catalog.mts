@@ -31,6 +31,8 @@ const HTTP_DECORATORS: Record<string, string> = {
   Patch: "PATCH",
   Delete: "DELETE",
   All: "ALL",
+  // Nest registers an @Sse handler as a GET route.
+  Sse: "GET",
 };
 
 /**

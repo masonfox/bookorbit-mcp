@@ -26,7 +26,16 @@ export interface RouteEntry {
 
 export const ROUTE_CATALOG: readonly RouteEntry[] = catalog as RouteEntry[];
 
-type Segment = { param: true } | { param: false; literal: string };
+/** A literal segment, a `:param` segment, or a trailing `*` (one or more remaining segments). */
+type Segment =
+  { kind: "literal"; literal: string } | { kind: "param" } | { kind: "wildcard" };
+
+/** Lower ranks are more specific: literal beats `:param`, which beats a trailing `*`. */
+const SEGMENT_RANK: Record<Segment["kind"], number> = {
+  literal: 0,
+  param: 1,
+  wildcard: 2,
+};
 
 interface CompiledRoute {
   entry: RouteEntry;
@@ -37,28 +46,43 @@ const splitPath = (path: string) =>
   path.split("/").filter((segment) => segment.length > 0);
 
 // Express routing is case-insensitive by default, so literal segments are compared lowercased.
-const COMPILED: readonly CompiledRoute[] = ROUTE_CATALOG.map((entry) => ({
+const compile = (entry: RouteEntry): CompiledRoute => ({
   entry,
-  segments: splitPath(entry.path).map((segment): Segment =>
-    segment.startsWith(":")
-      ? { param: true }
-      : { param: false, literal: segment.toLowerCase() },
-  ),
-}));
+  segments: splitPath(entry.path).map((segment, index, all): Segment => {
+    if (segment.startsWith(":")) return { kind: "param" };
+    if (segment === "*" && index === all.length - 1) return { kind: "wildcard" };
+    return { kind: "literal", literal: segment.toLowerCase() };
+  }),
+});
+
+const COMPILED: readonly CompiledRoute[] = ROUTE_CATALOG.map(compile);
 
 function matches(route: CompiledRoute, segments: string[]): boolean {
-  if (route.segments.length !== segments.length) return false;
-  return route.segments.every((pattern, index) =>
-    pattern.param
-      ? segments[index].length > 0
-      : pattern.literal === segments[index].toLowerCase(),
-  );
+  const wildcard = route.segments.at(-1)?.kind === "wildcard";
+  // A trailing `*` stands for one or more remaining segments; otherwise counts must be equal.
+  if (
+    wildcard
+      ? segments.length < route.segments.length
+      : route.segments.length !== segments.length
+  ) {
+    return false;
+  }
+  return route.segments.every((pattern, index) => {
+    if (pattern.kind === "wildcard") return true; // splitPath() drops empty segments.
+    if (pattern.kind === "param") return segments[index].length > 0;
+    return pattern.literal === segments[index].toLowerCase();
+  });
 }
 
-/** Orders matches so literal segments beat `:param` segments at the first position they differ. */
+/**
+ * Orders matches by the first position where their segment kinds differ: a literal beats a
+ * `:param`, which beats a trailing `*`.
+ */
 function bySpecificity(a: CompiledRoute, b: CompiledRoute): number {
-  for (let index = 0; index < a.segments.length; index++) {
-    const diff = Number(a.segments[index].param) - Number(b.segments[index].param);
+  const length = Math.min(a.segments.length, b.segments.length);
+  for (let index = 0; index < length; index++) {
+    const diff =
+      SEGMENT_RANK[a.segments[index].kind] - SEGMENT_RANK[b.segments[index].kind];
     if (diff !== 0) return diff;
   }
   return 0;
@@ -66,13 +90,31 @@ function bySpecificity(a: CompiledRoute, b: CompiledRoute): number {
 
 /** Every catalog entry for `method` whose pattern matches the concrete `path`, most specific first. */
 export function matchRoutes(method: string, path: string): RouteEntry[] {
+  return matchCompiled(COMPILED, method, path);
+}
+
+/** `matchRoutes` over the given entries instead of the catalog (for tests of the ordering rules). */
+export function matchRoutesIn(
+  routes: readonly RouteEntry[],
+  method: string,
+  path: string,
+): RouteEntry[] {
+  return matchCompiled(routes.map(compile), method, path);
+}
+
+function matchCompiled(
+  compiled: readonly CompiledRoute[],
+  method: string,
+  path: string,
+): RouteEntry[] {
   const wanted = method.toUpperCase();
   const segments = splitPath(path);
-  return COMPILED.filter(
-    (route) =>
-      (route.entry.method === wanted || route.entry.method === "ALL") &&
-      matches(route, segments),
-  )
+  return compiled
+    .filter(
+      (route) =>
+        (route.entry.method === wanted || route.entry.method === "ALL") &&
+        matches(route, segments),
+    )
     .sort(bySpecificity)
     .map((route) => route.entry);
 }
@@ -179,6 +221,8 @@ function unsafeSyntax(path: string): string | undefined {
   if (path.includes("\\")) return "the path contains a backslash";
   if (path.includes("..")) return "the path contains '..'";
   if (path.includes("//")) return "the path contains '//'";
+  // fetch's URL parser drops `.` segments, so `/./auth/sessions` would be sent as `/auth/sessions`.
+  if (path.split("/").includes(".")) return "the path contains a '.' segment";
   if (path.includes("?")) return "the path contains an embedded query ('?')";
   if (path.includes("#")) return "the path contains a fragment ('#')";
   if (/%(2e|2f|5c|3f|23)/i.test(path)) {
@@ -217,8 +261,8 @@ function forbiddenHint(route: RouteEntry): string {
 /**
  * Applies the escape-hatch policy (design decision 9) to `method` + `path`, in order:
  * 1. normalize (trim, strip `/api/v1`, strip a trailing slash);
- * 2. refuse unsafe syntax: `..`, a URL scheme, `//`, `\`, `?`, `#`, percent-encoded separators,
- *    whitespace, or a path that does not start with `/`;
+ * 2. refuse unsafe syntax: `..`, a lone `.` segment, a URL scheme, `//`, `\`, `?`, `#`,
+ *    percent-encoded separators, whitespace, or a path that does not start with `/`;
  * 3. refuse `/auth` and `/auth/...` except `GET /auth/me`;
  * 4. refuse when any matching catalog entry for the method is `apiKeyForbidden`;
  * 5. with `readOnly`, refuse methods other than GET, and POST unless the route is `readKeySafe`;

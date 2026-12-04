@@ -13,6 +13,7 @@ import { BookOrbitClient } from "../src/bookorbit-client.js";
 import { BookService } from "../src/book-service.js";
 import { BookCache } from "../src/cache.js";
 import { registerTools } from "../src/tools.js";
+import { registerPersonalTools } from "../src/personal-tools.js";
 import { buildServer } from "../src/build-server.js";
 import { createMcpHttpHandler, type McpHttpHandlerOptions } from "../src/http-server.js";
 
@@ -96,6 +97,7 @@ async function connectClient(t: TestContext, base: string): Promise<Client> {
 async function stdioToolNames(client: BookOrbitClient, service: BookService) {
   const server = new McpServer({ name: "reference", version: "0" });
   registerTools(server, client, service);
+  registerPersonalTools(server, client); // fork: buildServer always registers these
   const mcp = new Client({ name: "reference-client", version: "1" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);

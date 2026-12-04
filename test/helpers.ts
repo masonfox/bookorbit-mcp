@@ -88,6 +88,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildServer } from "../src/build-server.js";
 import { registerAdminTools } from "../src/admin-tools.js";
+import { registerPersonalTools } from "../src/personal-tools.js";
 
 export type AdminRecorded = {
   method: string;
@@ -132,6 +133,23 @@ export function adminRecordingClient(upstream: Upstream) {
 
 /** Register only the admin tools over a recording client; see the usage note above. */
 export function adminTools(upstream: Upstream) {
+  return registeredTools(upstream, registerAdminTools);
+}
+
+/**
+ * Register only the default-mode personal tools (src/personal-*.ts) over a
+ * recording client. Same shape and usage as `adminTools`, e.g.
+ *   const h = personalTools(() => json({ id: 1 }));
+ *   const { result, text, data } = await h.call("get_smart_scope", { scopeId: 1 });
+ */
+export function personalTools(upstream: Upstream) {
+  return registeredTools(upstream, registerPersonalTools);
+}
+
+function registeredTools(
+  upstream: Upstream,
+  register: (server: never, client: BookOrbitClient) => void,
+) {
   const { client, requests } = adminRecordingClient(upstream);
   const handlers = new Map<string, (args: never) => Promise<unknown>>();
   const configs = new Map<string, ToolConfig & { title?: string }>();
@@ -142,7 +160,7 @@ export function adminTools(upstream: Upstream) {
       handlers.set(name, fn);
     },
   };
-  registerAdminTools(server as never, client);
+  register(server as never, client);
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const fn = handlers.get(name);
     assert.ok(fn, `missing tool ${name}`);

@@ -75,6 +75,10 @@ import type {
   UserStatKind,
 } from "./types.js";
 import { UNGUARDED_WIDGET_KINDS } from "./types.js";
+import {
+  unsupportedLibraryStatParam,
+  unsupportedUserStatParam,
+} from "./statistics-params.js";
 import type { TaxonomySummary } from "./api-schemas.js";
 
 /** How similar/related books are looked up (GET /books/{id}/...). */
@@ -251,8 +255,9 @@ export class BookOrbitError extends Error {
  * 5xx, a timeout or a lost connection. Writes are never retried automatically.
  */
 /**
- * A write BookOrbit refused (401) whose re-authentication then failed: the
- * write was never applied, so callers must not report an uncertain outcome.
+ * A write never applied because authentication failed before BookOrbit accepted
+ * it (initially, or when re-authenticating after a 401), so callers must not
+ * report an uncertain outcome. `cause` holds the authentication error.
  */
 export class WriteNotSentError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -869,7 +874,9 @@ export class BookOrbitClient {
    * An admin write, sent once and never retried. `what` names the change for
    * error text ("the metadata update"). A 4xx throws `BookOrbitError`; a 5xx,
    * timeout or lost connection throws `WriteNotConfirmedError`; a failed login
-   * throws `WriteNotSentError`. The body is parsed as JSON, else text, else null.
+   * throws `WriteNotSentError`. The body is parsed as JSON, else text, else
+   * null (204 or an empty 2xx); a 2xx whose body cannot be read (abort, timeout,
+   * lost connection) throws `WriteNotConfirmedError`.
    */
   async adminWrite(
     path: string,
@@ -878,7 +885,7 @@ export class BookOrbitClient {
     what: string,
   ): Promise<{ httpStatus: number; body: unknown }> {
     const res = await this.sendWrite(path, method, body, what);
-    return { httpStatus: res.status, body: await readResponseBody(res) };
+    return { httpStatus: res.status, body: await readWriteResponseBody(res, what) };
   }
 
   /**
@@ -1188,8 +1195,10 @@ export class BookOrbitClient {
 
   /**
    * One library-wide statistics chart (distributions, timelines, top-N, gauges).
-   * Optionally scoped to `libraryIds`. Only `books-added-over-time` honors
-   * `granularity`/`range`. Pre-aggregated body is passed through as-is.
+   * Optionally scoped to `libraryIds`. Only `books-added-over-time` accepts
+   * `granularity`/`range`; BookOrbit rejects them (400) on every other kind, so
+   * they throw here before anything is sent. Pre-aggregated body is passed
+   * through as-is.
    */
   async getLibraryStatistic(
     kind: LibraryStatKind,
@@ -1199,6 +1208,11 @@ export class BookOrbitClient {
       range?: "last-year" | "last-5-years" | "all-time";
     },
   ): Promise<unknown> {
+    const refusal = unsupportedLibraryStatParam(kind, {
+      granularity: opts?.granularity,
+      range: opts?.range,
+    });
+    if (refusal) throw new Error(refusal);
     const params = statsParams(opts?.libraryIds);
     if (opts?.granularity != null) params.set("granularity", opts.granularity);
     if (opts?.range != null) params.set("range", opts.range);
@@ -1207,10 +1221,13 @@ export class BookOrbitClient {
   }
 
   /**
-   * One personal reading-statistics chart, optionally scoped to `libraryIds` and a
-   * trailing `days` window. Per-kind extras (`year`/`week`, `comparePrevious`,
-   * `goalBooks`) are forwarded when provided; the server ignores irrelevant ones.
-   * Pre-aggregated body is passed through as-is.
+   * One personal reading-statistics chart, optionally scoped to `libraryIds`.
+   * Each kind's DTO accepts its own extras (see `USER_STAT_PARAM_KINDS`):
+   * `year`/`week` only on `session-timeline`, `goalBooks` only on
+   * `goal-trajectory`, `days`/`comparePrevious` on every kind but
+   * `session-timeline`. BookOrbit rejects anything else (400), so a mismatch
+   * throws here before anything is sent. Pre-aggregated body is passed through
+   * as-is.
    */
   async getUserStatistic(
     kind: UserStatKind,
@@ -1223,6 +1240,14 @@ export class BookOrbitClient {
       goalBooks?: number;
     },
   ): Promise<unknown> {
+    const refusal = unsupportedUserStatParam(kind, {
+      days: opts?.days,
+      comparePrevious: opts?.comparePrevious,
+      year: opts?.year,
+      week: opts?.week,
+      goalBooks: opts?.goalBooks,
+    });
+    if (refusal) throw new Error(refusal);
     const params = statsParams(opts?.libraryIds);
     if (opts?.days != null) params.set("days", String(opts.days));
     if (opts?.year != null) params.set("year", String(opts.year));
@@ -1517,9 +1542,11 @@ export class BookOrbitClient {
   }
 
   /**
-   * Send one write. Authentication happens first, so a login failure is not
-   * mistaken for a sent write. A 4xx means BookOrbit refused the request; a 5xx,
-   * timeout or network failure leaves the outcome unknown. Never retried.
+   * Send one write. Authentication happens first; any failure there (an HTTP
+   * error, timeout, network failure or unreadable login response) throws
+   * `WriteNotSentError`, so it is not mistaken for a sent write. A 4xx means
+   * BookOrbit refused the request; a 5xx, timeout or network failure leaves the
+   * outcome unknown. Never resent after an outcome that may have been applied.
    */
   private async sendWrite(
     path: string,
@@ -1528,7 +1555,14 @@ export class BookOrbitClient {
     what: string,
     extra: { headers?: Record<string, string>; signal?: AbortSignal } = {},
   ): Promise<Response> {
-    await this.ensureAuthentication();
+    const notApplied = (error: unknown) =>
+      new WriteNotSentError(
+        `${what[0].toUpperCase()}${what.slice(1)} was not applied: authentication failed before BookOrbit accepted it (${authFailureDetail(error)}).`,
+        { cause: error },
+      );
+    await this.ensureAuthentication().catch((error: unknown) => {
+      throw notApplied(error);
+    });
     try {
       return await this.authFetch(
         path,
@@ -1543,10 +1577,7 @@ export class BookOrbitClient {
       );
     } catch (error) {
       if (typeof error === "object" && error !== null && authFailures.has(error))
-        throw new WriteNotSentError(
-          `${what[0].toUpperCase()}${what.slice(1)} was not applied: authentication failed before BookOrbit accepted it (${authFailureDetail(error)}).`,
-          { cause: error },
-        );
+        throw notApplied(error);
       if (error instanceof BookOrbitError && error.status < 500) throw error;
       const detail =
         error instanceof BookOrbitError
@@ -1814,6 +1845,29 @@ function statsParams(libraryIds?: number[]): URLSearchParams {
 /** Parse a response body as JSON, else as text; an empty body is null. */
 export async function readResponseBody(res: Response): Promise<unknown> {
   const raw = await res.text().catch(() => "");
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * `readResponseBody` for a write that BookOrbit already answered with a 2xx:
+ * an empty body is null, but a body that fails to arrive (abort, timeout, lost
+ * connection) throws `WriteNotConfirmedError` instead of passing as empty.
+ */
+async function readWriteResponseBody(res: Response, what: string): Promise<unknown> {
+  let raw: string;
+  try {
+    raw = await res.text();
+  } catch (error) {
+    throw new WriteNotConfirmedError(
+      `BookOrbit answered ${res.status} to ${what}, but the response could not be read (${(error as Error).message}); verify the record before acting on it.`,
+      { cause: error },
+    );
+  }
   if (!raw) return null;
   try {
     return JSON.parse(raw) as unknown;

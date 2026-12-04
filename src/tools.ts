@@ -34,6 +34,10 @@ import {
   sessionInputShape,
 } from "./tool-inputs.js";
 import { smartScopeBooksInputShape } from "./query-schema.js";
+import {
+  unsupportedLibraryStatParam,
+  unsupportedUserStatParam,
+} from "./statistics-params.js";
 import type { BookService } from "./book-service.js";
 import {
   BOOK_SHELF_TYPES,
@@ -869,8 +873,9 @@ export function registerTools(
         "- Relationships: genre-cooccurrence, acquisition-lag-scatter.\n" +
         "- Metadata health: metadata-completeness, library-metadata-completeness, " +
         "metadata-score-distribution, metadata-freshness-gauge, library-integrity-gauge.\n" +
-        "Optionally restrict to one or more libraryIds. 'granularity' and 'range' apply only " +
-        "to books-added-over-time.",
+        "Optionally restrict to one or more libraryIds (every kind). 'granularity' and 'range' " +
+        "are accepted only by books-added-over-time; supplying either with another kind is " +
+        "refused before sending (BookOrbit rejects it with 400).",
       inputSchema: {
         kind: z.enum(LIBRARY_STAT_KINDS).describe("Which library statistic to fetch."),
         libraryIds: z
@@ -882,15 +887,21 @@ export function registerTools(
         granularity: z
           .enum(["monthly", "yearly"])
           .optional()
-          .describe("Only for books-added-over-time. Default monthly."),
+          .describe(
+            "Only for books-added-over-time (refused otherwise). Default monthly.",
+          ),
         range: z
           .enum(["last-year", "last-5-years", "all-time"])
           .optional()
-          .describe("Only for books-added-over-time. Default all-time."),
+          .describe(
+            "Only for books-added-over-time (refused otherwise). Default all-time.",
+          ),
       },
     },
     async ({ kind, libraryIds, granularity, range }) =>
       guard(async () => {
+        const refusal = unsupportedLibraryStatParam(kind, { granularity, range });
+        if (refusal) return fail(`${refusal}\nNo request was sent.`);
         const data = await client.getLibraryStatistic(kind, {
           libraryIds,
           granularity,
@@ -916,9 +927,11 @@ export function registerTools(
         "- Pace & finishing: reading-pace, completion-latency, completion-race, " +
         "reading-survival, progress-funnel, goal-trajectory.\n" +
         "- Breakdowns: genre-reading-time, author-genre-chord, reading-source-distribution.\n" +
-        "Optionally restrict to libraryIds. 'days' is a trailing look-back window (ignored by " +
-        "session-timeline). Per-kind extras: year/week (session-timeline), comparePrevious " +
-        "(progress-funnel), goalBooks (goal-trajectory).",
+        "Optionally restrict to libraryIds (every kind). Other parameters are accepted per " +
+        "kind: 'days' (trailing look-back window) and 'comparePrevious' by every kind except " +
+        "session-timeline (only progress-funnel uses comparePrevious); 'year'/'week' only by " +
+        "session-timeline; 'goalBooks' only by goal-trajectory. Any other combination is " +
+        "refused before sending (BookOrbit rejects it with 400).",
       inputSchema: {
         kind: z.enum(USER_STAT_KINDS).describe("Which reading statistic to fetch."),
         libraryIds: z
@@ -932,7 +945,7 @@ export function registerTools(
           .max(3650)
           .optional()
           .describe(
-            "Trailing look-back window in days. Per-kind default; ignored by session-timeline.",
+            "Trailing look-back window in days. Per-kind default; refused for session-timeline.",
           ),
         year: z
           .number()
@@ -952,7 +965,8 @@ export function registerTools(
           .boolean()
           .optional()
           .describe(
-            "Only for progress-funnel: also compute the previous window. Default false.",
+            "Used by progress-funnel: also compute the previous window. Default false. " +
+              "Refused for session-timeline.",
           ),
         goalBooks: z
           .number()
@@ -965,6 +979,14 @@ export function registerTools(
     },
     async ({ kind, libraryIds, days, year, week, comparePrevious, goalBooks }) =>
       guard(async () => {
+        const refusal = unsupportedUserStatParam(kind, {
+          days,
+          comparePrevious,
+          year,
+          week,
+          goalBooks,
+        });
+        if (refusal) return fail(`${refusal}\nNo request was sent.`);
         const data = await client.getUserStatistic(kind, {
           libraryIds,
           days,

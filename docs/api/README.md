@@ -18,25 +18,27 @@ All examples are synthetic placeholders. Nullable fields stay nullable, series i
 
 ## Audited contracts and additions
 
-| Reference                                                       | Contracts                                                                     |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [Authentication](authentication.md)                             | API keys, native password login, body refresh, active-session static JWTs     |
-| [Global search](search.md)                                      | `/search` groups, matched fields, limits                                      |
-| [Structured query](query.md)                                    | Read-only `/books/query`, nested filters, sorting, zero-based wire pagination |
-| [Custom metadata](custom-metadata.md)                           | Active fields for `custom:<id>` rules/sorts                                   |
-| [Books](books.md)                                               | Search/detail, per-book annotations/bookmarks/sessions and progress           |
-| [EPUB reader](epub.md)                                          | File selection, nullable TOC, structure/files and MCP cache behavior          |
-| [Annotations](annotations.md)                                   | Hub filters, bounded book facets, overview, per-book pagination and locators  |
-| [Series](series.md)                                             | Browse, string indices, next candidate and exact file format                  |
-| [Genres and tags](genres.md)                                    | `/genres` and `/tags` index, detail, similar names, book query POST (v3.9+)   |
-| [Library facets](libraries.md#post-apiv1librariesidbooksfacets) | Read-only per-library format counts under a query filter (v3.5+)              |
-| [Reading attempts](reading-attempts.md)                         | Server-paginated attempt history and outcomes                                 |
-| [Reading history](reading-history.md)                           | Finished reads (offset/limit), summary, per-read marks (v3.6+)                |
-| [Reading activity](reading-activity.md)                         | Unavailable since v3.7 (App Attest); no MCP tool                              |
-| [Dashboard](dashboard.md)                                       | Widget batch, App Attest routing, resume IDs, shelf envelope                  |
-| [Server info](server-info.md)                                   | `/health`, `/app-info` version and features, `/auth/me` identity              |
-| [Collection writes](collections.md#writes)                      | Create, update, delete, add/remove books; ownership and 409/403/404 handling  |
-| [Reading-state writes](reading-state-writes.md)                 | `bulk-set-status` and `bulk-set-rating`: selection, side effects, permissions |
+| Reference                                                       | Contracts                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Authentication](authentication.md)                             | API keys, native password login, body refresh, active-session static JWTs       |
+| [Global search](search.md)                                      | `/search` groups, matched fields, limits                                        |
+| [Structured query](query.md)                                    | Read-only `/books/query`, nested filters, sorting, zero-based wire pagination   |
+| [Custom metadata](custom-metadata.md)                           | Active fields for `custom:<id>` rules/sorts                                     |
+| [Books](books.md)                                               | Search/detail, per-book annotations/bookmarks/sessions and progress             |
+| [EPUB reader](epub.md)                                          | File selection, nullable TOC, structure/files and MCP cache behavior            |
+| [Annotations](annotations.md)                                   | Hub filters, bounded book facets, overview, per-book pagination and locators    |
+| [Series](series.md)                                             | Browse, string indices, next candidate and exact file format                    |
+| [Genres and tags](genres.md)                                    | `/genres` and `/tags` index, detail, similar names, book query POST (v3.9+)     |
+| [Library facets](libraries.md#post-apiv1librariesidbooksfacets) | Read-only per-library format counts under a query filter (v3.5+)                |
+| [Reading attempts](reading-attempts.md)                         | Server-paginated attempt history and outcomes                                   |
+| [Reading history](reading-history.md)                           | Finished reads (offset/limit), summary, per-read marks (v3.6+)                  |
+| [Reading activity](reading-activity.md)                         | Unavailable since v3.7 (App Attest); no MCP tool                                |
+| [Dashboard](dashboard.md)                                       | Widget batch, App Attest routing, resume IDs, shelf envelope                    |
+| [Server info](server-info.md)                                   | `/health`, `/app-info` version and features, `/auth/me` identity                |
+| [Collection writes](collections.md#writes)                      | Create, update, delete, add/remove books; ownership and 409/403/404 handling    |
+| [Reading-state writes](reading-state-writes.md)                 | `bulk-set-status` and `bulk-set-rating`: selection, side effects, permissions   |
+| [Smart scopes](smart-scopes.md) (fork)                          | Scope detail, create/update/delete with the `query_books` rule grammar, reorder |
+| [Account reads](account.md) (fork)                              | Notifications, achievements, browse counts, metadata providers, audiobook state |
 
 ## Additional reference pages
 
@@ -49,5 +51,7 @@ The [project README](../../README.md) lists the **61 MCP tools** (upstream's 60 
 Use the [v3.10.0 source tree](https://github.com/bookorbit/bookorbit/tree/cf04f93832a0a89323da16fd82f32ffbc8f59fde) as the primary contract source. Individual pages link directly to raw shared types and server code at `v3.10.0`. Controller route and DTO validation establish accepted inputs; shared types plus service/DTO response mapping establish payload fields. The original sanitized live audit (v3.2.0) verified deployment/version and representative responses without storing real book content or credentials; the v3.10.0 re-audit is source-only, so run the live checks before relying on a newly consumed field.
 
 ## Writes
+
+**Fork (`masonfox/bookorbit-mcp`):** the default-mode personal tools add self-service book-request writes ([book requests](book-requests.md#self-service-writes-fork)), annotation and bookmark writes plus export ([annotations](annotations.md#writes)), reading-attempt, per-read rating and personal-note writes ([reading attempts](reading-attempts.md), [reading history](reading-history.md), [books](books.md)), and smart-scope and collection ordering/membership ([smart scopes](smart-scopes.md), [collections](collections.md)). Each is sent once and never retried. [../api-gap-resolution.md](../api-gap-resolution.md) maps them to the API gap audit.
 
 MCP v0.3.0 added [book requests](book-requests.md): a bounded metadata search and `POST /book-requests` for the selected record. The search and availability pass are read-only. v0.4.0 adds [reading-state writes](reading-state-writes.md) (`set_read_status` and `set_rating`, `POST /books/bulk-set-status` and `/books/bulk-set-rating`) and [collection writes](collections.md#writes) for collections the user owns. The fork adds [`delete_reading_history_entry`](reading-history.md#delete-apiv1reading-historyattemptid) (`DELETE /reading-history/{attemptId}`, BookOrbit v3.11+). Every write needs an authenticated session (password login or static session token) or a write-access API key (read keys cannot write), sends explicit IDs only (never a `query` selection), and is never retried. The historical read-only API audit still describes the other tools.

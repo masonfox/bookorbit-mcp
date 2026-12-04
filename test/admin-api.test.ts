@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { buildQuery } from "../src/admin-api-tools.js";
 import { adminTools, json } from "./helpers.js";
 
@@ -88,6 +89,73 @@ test("api_get on /books/42 matches GET /books/:id without a warning", async () =
   assert.doesNotMatch(text, /not found in the BookOrbit/);
 });
 
+test("api_get on an EPUB resource path matches the trailing-* route without a warning", async () => {
+  const h = ok();
+  const { result, data, text } = await h.call("api_get", {
+    path: "/epub/42/file/OEBPS/ch1.xhtml",
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(paths(h), ["GET /epub/42/file/OEBPS/ch1.xhtml"]);
+  const out = data as Record<string, unknown>;
+  assert.equal((out.route as { path: string }).path, "/epub/:bookId/file/*");
+  assert.equal(out.warning, undefined);
+  assert.doesNotMatch(text, /not found in the BookOrbit/);
+});
+
+/**
+ * A `text/event-stream` response whose body must not be read: any read attempt
+ * sets `read` and errors at once (so a regression fails instead of hanging), and
+ * `cancelled` flips on cancel. `highWaterMark: 0` keeps the stream from pulling
+ * until something actually reads.
+ */
+function unreadableEventStream() {
+  const state = { read: false, cancelled: false };
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        state.read = true;
+        controller.error(new Error("the event-stream body was read"));
+      },
+      cancel() {
+        state.cancelled = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const response = new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+  });
+  return { response, state };
+}
+
+test("api_get cancels a text/event-stream body without reading it and errors", async () => {
+  const stream = unreadableEventStream();
+  const h = adminTools(() => stream.response);
+  const { result, text } = await h.call("api_get", { path: "/authors/metadata/stream" });
+  assert.equal(result.isError, true);
+  assert.match(text, /streams server-sent events and is not readable through api_get/);
+  assert.match(text, /search_author_metadata/);
+  assert.deepEqual(paths(h), ["GET /authors/metadata/stream"]);
+  // cancel() runs asynchronously; let it settle.
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(stream.state, { read: false, cancelled: true });
+});
+
+test("api_get points book metadata streams at search_requestable_books", async () => {
+  const stream = unreadableEventStream();
+  const h = adminTools(() => stream.response);
+  const { result, text } = await h.call("api_get", {
+    path: "/metadata-fetch/stream",
+    query: { title: "Synthetic" },
+  });
+  assert.equal(result.isError, true);
+  assert.match(text, /search_requestable_books/);
+  assert.deepEqual(paths(h), ["GET /metadata-fetch/stream?title=Synthetic"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(stream.state, { read: false, cancelled: true });
+});
+
 test("api_get sends an uncatalogued path with the not-in-catalog warning", async () => {
   const h = ok();
   const { result, data } = await h.call("api_get", { path: "/does-not-exist" });
@@ -114,6 +182,68 @@ test("api_get sends a bodiless POST to a read-safe route", async () => {
   assert.ok(!result.isError);
   assert.deepEqual(paths(h), ["POST /books/query"]);
   assert.equal(h.requests[0].body, undefined);
+  assert.equal(h.requests[0].headers["content-type"], undefined);
+});
+
+test("api_get sends a JSON body with a read-safe POST", async () => {
+  const h = adminTools(() => json({ content: [], totalElements: 0 }));
+  const { result, data } = await h.call("api_get", {
+    method: "POST",
+    path: "/collections/3/books/query",
+    body: { page: 0, size: 10 },
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(paths(h), ["POST /collections/3/books/query"]);
+  assert.deepEqual(h.requests[0].body, { page: 0, size: 10 });
+  assert.equal(h.requests[0].headers["content-type"], "application/json");
+  const out = data as Record<string, unknown>;
+  assert.equal((out.route as { path: string }).path, "/collections/:id/books/query");
+  assert.equal(out.warning, undefined);
+});
+
+test("api_get accepts a JSON array body on a read-safe POST", async () => {
+  const h = ok();
+  const { result } = await h.call("api_get", {
+    method: "POST",
+    path: "/books/query",
+    body: [1, 2],
+  });
+  assert.ok(!result.isError);
+  assert.deepEqual(h.requests[0].body, [1, 2]);
+});
+
+test("api_get refuses a body with GET before sending", async () => {
+  const h = ok();
+  for (const args of [
+    { path: "/libraries/2", body: { a: 1 } },
+    { path: "/libraries/2", method: "GET", body: [] },
+  ]) {
+    const { result, text } = await h.call("api_get", args);
+    assert.equal(result.isError, true);
+    assert.match(text, /body can only be sent with method POST/);
+    assert.match(text, /No request was sent/);
+  }
+  assert.equal(h.requests.length, 0);
+});
+
+test("api_get refuses a body on a POST that is not read-safe", async () => {
+  const h = ok();
+  const { result, text } = await h.call("api_get", {
+    method: "POST",
+    path: "/books/bulk-edit-metadata",
+    body: { bookIds: [1] },
+  });
+  assert.equal(result.isError, true);
+  assert.match(text, /api_write/);
+  assert.equal(h.requests.length, 0);
+});
+
+test("api_get body schema accepts only a JSON object or array", () => {
+  const h = ok();
+  const shape = z.object(h.configs.get("api_get")!.inputSchema);
+  assert.ok(shape.safeParse({ path: "/books/query", body: "text" }).success === false);
+  assert.ok(shape.safeParse({ path: "/books/query", body: 3 }).success === false);
+  assert.ok(shape.safeParse({ path: "/books/query", body: {} }).success);
 });
 
 test("api_get refuses a POST to a route that is not read-safe and names api_write", async () => {
@@ -157,6 +287,8 @@ for (const path of [
   "/books/../api-keys",
   "https://evil.example/x",
   "//evil.example/x",
+  "/./auth/sessions",
+  "/books/./1",
   "/books\\1",
   "/books/1?x=1",
   "/books/1#frag",

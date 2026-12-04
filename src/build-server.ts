@@ -3,6 +3,7 @@ import type { BookOrbitClient } from "./bookorbit-client.js";
 import type { BookService } from "./book-service.js";
 import { registerTools } from "./tools.js";
 import { ADMIN_INSTRUCTIONS, registerAdminTools } from "./admin-tools.js";
+import { registerPersonalTools } from "./personal-tools.js";
 import { SERVER_NAME, SERVER_VERSION } from "./version.js";
 
 export { SERVER_NAME, SERVER_VERSION };
@@ -40,6 +41,9 @@ export function buildServer(
     },
   );
   registerTools(server, client, service);
+  // ---- fork: personal tools (always) and opt-in admin tools ----
+  registerPersonalTools(server, client);
   if (opts.admin) registerAdminTools(server, client);
+  // ---- end fork ----
   return server;
 }

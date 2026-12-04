@@ -419,7 +419,8 @@ export type MetadataFacetKind = (typeof METADATA_FACET_KINDS)[number];
 /**
  * Library-wide statistics charts (GET /statistics/{kind}). The value doubles as
  * the URL path segment. `summary` is excluded — it has its own `get_library_stats`
- * tool. Only `books-added-over-time` honors `granularity`/`range`.
+ * tool. Only `books-added-over-time` accepts `granularity`/`range`; BookOrbit
+ * rejects them on every other kind (see `statistics-params.ts`).
  */
 export const LIBRARY_STAT_KINDS = [
   "books-added-over-time",
@@ -447,9 +448,10 @@ export type LibraryStatKind = (typeof LIBRARY_STAT_KINDS)[number];
 /**
  * Personal reading-statistics charts (GET /user-statistics/{kind}). The value
  * doubles as the URL path segment. `summary` is excluded — it has its own
- * `get_reading_stats` tool. `session-timeline` ignores `days` and honors
- * `year`/`week`; `progress-funnel` honors `comparePrevious`; `goal-trajectory`
- * honors `goalBooks`.
+ * `get_reading_stats` tool. Each kind accepts only its DTO's parameters
+ * (`statistics-params.ts`): `session-timeline` takes `year`/`week` but not
+ * `days`; `goal-trajectory` adds `goalBooks`; only `progress-funnel` uses
+ * `comparePrevious`, though every kind but `session-timeline` accepts it.
  */
 export const USER_STAT_KINDS = [
   "daily-reading",
