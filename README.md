@@ -223,7 +223,7 @@ Request bodies over 4 MiB get `413`. One BookOrbit client, login, and text cache
 
 ### Container image
 
-The `Dockerfile` builds `docker.io/joshstrange/bookorbit-mcp` (`node:24-slim`, `CMD ["node", "dist/http.js"]`, port 8000, `CACHE_DIR=/cache`). It runs as the `node` user by default and works under any non-root uid, such as `user: "99:100"`; mount a writable volume at `/cache` to keep the text cache. `.github/workflows/container-image.yml` pushes `latest` (default branch), `sha-<7>` and, for `v*` tags, the version tag for linux/amd64 on pushes to `main`, `v*` tags, or manual dispatch.
+The `Dockerfile` builds `docker.io/joshstrange/bookorbit-mcp` (`node:24-slim`, `CMD ["node", "dist/http.js"]`, port 8000, `CACHE_DIR=/cache`). It runs as the `node` user by default and works under any non-root uid, such as `user: "99:100"`; mount a writable volume at `/cache` to keep the text cache. Upstream's `.github/workflows/container-image.yml` pushes that image to Docker Hub; this fork publishes `ghcr.io/masonfox/bookorbit-mcp` instead (see [GHCR image](#ghcr-image)).
 
 ```bash
 docker build -t bookorbit-mcp .
@@ -415,7 +415,7 @@ https://<host>/mcp/<MCP_AUTH_TOKEN>
 
 ### GHCR image
 
-`.github/workflows/ghcr.yml` runs the five checks and pushes `ghcr.io/masonfox/bookorbit-mcp` (`latest` on `main`, the tag for `v*` tags, `sha-<7>`) with the workflow's `GITHUB_TOKEN`. It only runs in `masonfox/bookorbit-mcp`. Upstream's Docker Hub workflow (`container-image.yml`) is left untouched; without Docker Hub secrets it fails in this repository and can be disabled in the Actions settings.
+`.github/workflows/ghcr.yml` runs the five checks and pushes `ghcr.io/masonfox/bookorbit-mcp` for linux/amd64 on every push to `main` (and manual dispatch) with the workflow's `GITHUB_TOKEN`, tagged `<version>`, `latest` and `sha-<7>`. After the push it creates the git tag `v<version>` and a GitHub Release with generated notes. The version is `package.json`'s version when that has no tag yet, otherwise the newest `v*` tag with its `-fox.N` counter (or patch number) incremented. Tags and releases made with `GITHUB_TOKEN` don't trigger further runs, so there is no loop; pushing a tag by hand doesn't build an image. It only runs in `masonfox/bookorbit-mcp`. Upstream's Docker Hub workflow (`container-image.yml`) is left untouched; it is guarded to run only in `joshstrange/bookorbit-mcp`, so it is skipped here.
 
 ## Development
 

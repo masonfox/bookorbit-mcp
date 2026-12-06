@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-push:
-    # Fork: Docker Hub credentials only exist upstream; the fork publishes via ghcr.yml.
+    # Fork: Docker Hub credentials only exist upstream; the fork publishes, tags and releases via ghcr.yml.
     if: github.repository == 'joshstrange/bookorbit-mcp'
     runs-on: ubuntu-latest
     steps:
