@@ -13,7 +13,7 @@ MCP tool: `list_annotations(page?, pageSize?, …)`. The HTTP endpoint returns `
 | `page`, `pageSize`            | One-based page and bounded size.                                   |
 | `bookId`                      | Positive book ID.                                                  |
 | `search`, `chapter`           | Text/note search (maximum 200 chars), chapter title (maximum 500). |
-| `colors`, `styles`, `origins` | Comma-separated values; origins are web/koreader/kobo.             |
+| `colors`, `styles`, `origins` | Comma-separated values; origins: web/koreader/kobo/import.         |
 | `dateFrom`, `dateTo`          | ISO date/time bounds.                                              |
 | `hasNote`, `needsReview`      | Boolean note/review filters.                                       |
 | `status`                      | `active` or `trashed`.                                             |

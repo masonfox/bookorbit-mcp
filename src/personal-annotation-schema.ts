@@ -204,7 +204,7 @@ export const exportAnnotationsInputShape = {
   colors: annotationHubInputShape.colors.describe("Colour values; sent comma-separated."),
   styles: annotationHubInputShape.styles.describe("Styles; sent comma-separated."),
   origins: annotationHubInputShape.origins.describe(
-    "Origins (web, koreader, kobo); sent comma-separated.",
+    "Origins (web, koreader, kobo, import); sent comma-separated.",
   ),
   dateFrom: annotationHubInputShape.dateFrom.describe(
     "Earliest highlight date or date-time (ISO).",

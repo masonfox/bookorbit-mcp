@@ -27,8 +27,8 @@ function allowed(check: PathCheck) {
   return check as Extract<PathCheck, { ok: true }>;
 }
 
-test("catalog holds 1001 entries with all six fields", () => {
-  assert.equal(ROUTE_CATALOG.length, 1001);
+test("catalog holds 1031 entries with all six fields", () => {
+  assert.equal(ROUTE_CATALOG.length, 1031);
   for (const route of ROUTE_CATALOG) {
     assert.deepEqual(Object.keys(route), [
       "method",
@@ -249,7 +249,7 @@ test("checkPath allows unknown routes with a not-in-catalog warning", () => {
   const check = allowed(checkPath("GET", "/does-not-exist"));
   assert.equal(check.path, "/does-not-exist");
   assert.equal(check.route, undefined);
-  assert.match(check.warning ?? "", /not found in the BookOrbit v3.11.0 route catalog/);
+  assert.match(check.warning ?? "", /not found in the BookOrbit v3.12.0 route catalog/);
 
   const write = allowed(checkPath("PUT", "/does-not-exist/9"));
   assert.match(write.warning ?? "", /PUT \/does-not-exist\/9/);
