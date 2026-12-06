@@ -70,6 +70,14 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "POST",
+    "path": "/achievements/reset",
+    "handler": "AchievementController.reset",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
     "method": "GET",
     "path": "/admin/ai",
     "handler": "AiAdminController.overview",
@@ -413,6 +421,16 @@
     "method": "GET",
     "path": "/admin/book-requests/:id/releases",
     "handler": "BookRequestAdminController.listReleases",
+    "permissions": [
+      "manage_book_requests"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/admin/book-requests/:id/releases/cover",
+    "handler": "BookRequestAdminController.releaseCover",
     "permissions": [
       "manage_book_requests"
     ],
@@ -810,6 +828,16 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "GET",
+    "path": "/admin/request-indexers/:id/account",
+    "handler": "IndexerController.account",
+    "permissions": [
+      "manage_app_settings"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "POST",
     "path": "/admin/request-indexers/:id/test",
     "handler": "IndexerController.test",
@@ -871,8 +899,28 @@
   },
   {
     "method": "POST",
+    "path": "/admin/request-indexers/plugins/:type/update/check",
+    "handler": "IndexerController.checkPluginUpdate",
+    "permissions": [
+      "manage_app_settings"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
     "path": "/admin/request-indexers/plugins/:type/update/inspect",
     "handler": "IndexerController.inspectPluginUpdate",
+    "permissions": [
+      "manage_app_settings"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/admin/request-indexers/plugins/:type/update/latest",
+    "handler": "IndexerController.installLatestPluginUpdate",
     "permissions": [
       "manage_app_settings"
     ],
@@ -985,6 +1033,38 @@
     "method": "GET",
     "path": "/annotations/export",
     "handler": "AnnotationHubController.export",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/annotations/import",
+    "handler": "AnnotationImportController.importBook",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/annotations/import/books",
+    "handler": "AnnotationImportController.searchBooks",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/annotations/import/check",
+    "handler": "AnnotationImportController.check",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/annotations/import/read",
+    "handler": "AnnotationImportController.read",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
@@ -2659,6 +2739,17 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "GET",
+    "path": "/book-request-fulfilment/:id/releases/cover",
+    "handler": "BookRequestSelfFulfilController.releaseCover",
+    "permissions": [
+      "book_request_access",
+      "book_request_self_fulfill"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "POST",
     "path": "/book-request-fulfilment/:id/releases/inspect",
     "handler": "BookRequestSelfFulfilController.inspectRelease",
@@ -3368,6 +3459,46 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "GET",
+    "path": "/books/:bookId/story-guide/export",
+    "handler": "StoryGuideFilesController.describe",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/books/:bookId/story-guide/file",
+    "handler": "StoryGuideFilesController.file",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/books/:bookId/story-guide/match",
+    "handler": "StoryGuidesController.match",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/books/:bookId/story-guide/previous/restore",
+    "handler": "StoryGuideFilesController.restore",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "POST",
     "path": "/books/:bookId/story-guide/retry",
     "handler": "StoryGuidesController.retry",
@@ -3554,6 +3685,14 @@
     "permissions": [
       "library_edit_metadata"
     ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/books/:id/personal-note",
+    "handler": "BookController.getPersonalNote",
+    "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -3884,6 +4023,44 @@
     "path": "/books/files/:fileId/sessions",
     "handler": "ReadingSessionController.saveSession",
     "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/books/generation/:runId",
+    "handler": "BookGenerationController.result",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/books/generation/read-aloud",
+    "handler": "BookGenerationController.queueReadAlouds",
+    "permissions": [
+      "library_generate_read_aloud"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/books/generation/story-guides",
+    "handler": "BookGenerationController.queueStoryGuides",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/books/generation/story-guides/preview",
+    "handler": "BookGenerationController.previewStoryGuides",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -8094,6 +8271,116 @@
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/export",
+    "handler": "StoryGuideExportsController.download",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": true,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/export/preview",
+    "handler": "StoryGuideExportsController.preview",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": true,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/story-guides/imports",
+    "handler": "StoryGuideImportsController.removeGroup",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "GET",
+    "path": "/story-guides/imports",
+    "handler": "StoryGuideImportsController.list",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/imports",
+    "handler": "StoryGuideImportsController.create",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "DELETE",
+    "path": "/story-guides/imports/:id",
+    "handler": "StoryGuideImportsController.remove",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "GET",
+    "path": "/story-guides/imports/:id",
+    "handler": "StoryGuideImportsController.find",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/imports/:id/book",
+    "handler": "StoryGuideImportsController.moveTo",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/imports/:id/decide",
+    "handler": "StoryGuideImportsController.decide",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/imports/:id/wait",
+    "handler": "StoryGuideImportsController.wait",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/story-guides/imports/decide",
+    "handler": "StoryGuideImportsController.decideAll",
+    "permissions": [
+      "library_generate_story_guide"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": true
   },
   {
     "method": "GET",

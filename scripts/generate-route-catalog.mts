@@ -1,6 +1,6 @@
 /**
  * Generates `src/admin-routes.json`, the BookOrbit route catalog used by the admin escape-hatch
- * tools, from a BookOrbit v3.11.0 source checkout.
+ * tools, from a BookOrbit v3.12.0 source checkout.
  *
  * Usage: node --import tsx scripts/generate-route-catalog.mts <bookorbit-checkout> [out-file]
  *

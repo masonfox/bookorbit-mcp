@@ -165,5 +165,5 @@ test("the advertised server version matches package.json", async () => {
   ) as { version: string };
   assert.equal(SERVER_VERSION, pkg.version);
   // Fork: downstream version of upstream v0.4.0.
-  assert.equal(SERVER_VERSION, "0.4.0-fox.1");
+  assert.equal(SERVER_VERSION, "0.4.0-fox.2");
 });
