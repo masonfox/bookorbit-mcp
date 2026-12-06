@@ -1,25 +1,37 @@
-# Fork: publish the image to GHCR for masonfox/bookorbit-mcp only.
-# Upstream's Docker Hub workflow (container-image.yml) is left untouched.
+# Fork: on every push to main, test, pick the next version, push the image to
+# GHCR (version, latest, sha), then create the git tag and a GitHub Release.
+# This is the fork's only image workflow (upstream's Docker Hub one was removed).
+#
+# Loop safety: the tag and release are created with GITHUB_TOKEN, and events
+# caused by GITHUB_TOKEN never trigger new workflow runs. This workflow does
+# not listen for tag pushes and never commits to main.
 name: Build and push GHCR image
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# One release at a time so two quick merges can't pick the same version.
+concurrency:
+  group: ghcr-release
+  cancel-in-progress: false
 
 jobs:
   build-push:
     if: github.repository == 'masonfox/bookorbit-mcp'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -35,6 +47,35 @@ jobs:
           npm run typecheck
           npm test
           npm run build
+
+      # Next version: package.json's version if it has no tag yet (so a manual
+      # bump is honoured), otherwise bump the newest v* tag: the -fox.N counter
+      # (X.Y.Z-fox.N), or the patch number for a plain X.Y.Z.
+      - name: Compute next version
+        id: version
+        run: |
+          set -euo pipefail
+          pkg="$(node -p "require('./package.json').version")"
+          if ! git rev-parse -q --verify "refs/tags/v${pkg}" >/dev/null; then
+            next="$pkg"
+          else
+            latest="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n1)"
+            latest="${latest#v}"
+            if [[ "$latest" =~ ^(.*-fox\.)([0-9]+)$ ]]; then
+              next="${BASH_REMATCH[1]}$((BASH_REMATCH[2] + 1))"
+            elif [[ "$latest" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              next="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
+            else
+              echo "Cannot bump version from tag v${latest}" >&2
+              exit 1
+            fi
+          fi
+          if git rev-parse -q --verify "refs/tags/v${next}" >/dev/null; then
+            echo "Tag v${next} already exists" >&2
+            exit 1
+          fi
+          echo "Next version: ${next}"
+          echo "version=${next}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
 
@@ -52,8 +93,8 @@ jobs:
           images: ghcr.io/masonfox/bookorbit-mcp
           flavor: latest=false
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=ref,event=tag
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=raw,value=latest
             type=sha,format=short
 
       - name: Build and push (linux/amd64)
@@ -68,3 +109,18 @@ jobs:
             VCS_REF=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Only after the image is published: create the tag and the Release.
+      # gh creates the tag at this commit, so a failed build leaves no tag.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" \
+            --target "$GITHUB_SHA" \
+            --title "v${VERSION}" \
+            --generate-notes \
+            --latest \
+            --notes "Image: \`ghcr.io/masonfox/bookorbit-mcp:${VERSION}\`"
