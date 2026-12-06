@@ -1,6 +1,6 @@
 # Fork: on every push to main, test, pick the next version, push the image to
 # GHCR (version, latest, sha), then create the git tag and a GitHub Release.
-# Upstream's Docker Hub workflow (container-image.yml) is left untouched.
+# This is the fork's only image workflow (upstream's Docker Hub one was removed).
 #
 # Loop safety: the tag and release are created with GITHUB_TOKEN, and events
 # caused by GITHUB_TOKEN never trigger new workflow runs. This workflow does
