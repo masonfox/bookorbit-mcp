@@ -31,8 +31,8 @@ produced `docs/coverage-review-2026-11.md`.
 cron/launchd (Mac mini, weekly)
   -> bookorbit-version-cron.sh
        -> ssh pc: sync the cron-only worktree to origin/main
-            (git fetch origin main; checkout --force --detach origin/main;
-             reset --hard origin/main; check HEAD == origin/main)
+            (git fetch origin main; checkout --force --detach refs/remotes/origin/main;
+             reset --hard refs/remotes/origin/main; check HEAD == origin/main)
             -> any failure: log ERROR, exit non-zero, detector NOT run
        -> ssh pc: check-bookorbit-version.mts (in that worktree, no --commit)
             -> reads origin/main's .bookorbit-version-watch.json, writes
@@ -67,9 +67,10 @@ the audit PRs. Every run then reported a gap against a baseline main had already
 
 Now the wrapper first runs, each as its own `ssh` call,
 `git -C "<worktree>" fetch origin +refs/heads/main:refs/remotes/origin/main`,
-`checkout --force --detach origin/main`, `reset --hard origin/main`, and
-`rev-parse HEAD origin/main` (the hashes must match). The detector code and the state file
-are therefore exactly `origin/main`'s on every run. Consequences:
+`checkout --force --detach refs/remotes/origin/main`, `reset --hard refs/remotes/origin/main`,
+and `rev-parse HEAD refs/remotes/origin/main` (the hashes must match). The fully qualified ref
+cannot be shadowed by a local branch or tag named `origin/main`. The detector code and the
+state file are therefore exactly `origin/main`'s on every run. Consequences:
 
 - **The worktree is cron-only.** Any local edit in it is discarded by the next run. Don't
   develop there.

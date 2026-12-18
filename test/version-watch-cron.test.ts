@@ -100,7 +100,8 @@ interface Fixture {
  * Reproduces the production drift: the clone sits on a local `bookorbit-version-watch`
  * branch carrying a local-only check-in commit on top of an old main (trackedVersion
  * v3.10.0), with an uncommitted on-disk state edit, while origin/main has moved on to
- * v3.12.0 and the clone has not fetched it.
+ * v3.12.0 and the clone has not fetched it. A local branch and a tag named `origin/main`
+ * point at the stale commit, so an unqualified `origin/main` would resolve to it.
  */
 function staleFixture(t: { after: (fn: () => void) => void }): Fixture {
   const root = fwd(mkdtempSync(join(tmpdir(), "version-watch-cron-")));
@@ -129,6 +130,10 @@ function staleFixture(t: { after: (fn: () => void) => void }): Fixture {
   );
   git(clone, "commit", "-q", "-am", "chore(version-watch): BookOrbit v3.12.0 detected");
   const staleSha = git(clone, "rev-parse", "HEAD");
+  // A local branch and a tag that shadow the short name `origin/main`; the sync must still
+  // use the remote-tracking ref.
+  git(clone, "update-ref", "refs/heads/origin/main", staleSha);
+  git(clone, "update-ref", "refs/tags/origin/main", staleSha);
   // The previous run's on-disk-only state edit.
   writeFileSync(
     join(clone, STATE),
@@ -180,7 +185,7 @@ test("sync brings a stale checkout to origin/main's baseline", (t) => {
   assert.equal(r.status, 0, r.stderr + r.stdout);
 
   assert.equal(git(f.clone, "rev-parse", "HEAD"), f.mainSha);
-  assert.equal(git(f.clone, "rev-parse", "origin/main"), f.mainSha);
+  assert.equal(git(f.clone, "rev-parse", "refs/remotes/origin/main"), f.mainSha);
   assert.equal(trackedVersion(f.clone), "v3.12.0");
   assert.equal(git(f.clone, "status", "--porcelain"), "");
   // Detached, and the old branch (with its local-only commit) is left alone.

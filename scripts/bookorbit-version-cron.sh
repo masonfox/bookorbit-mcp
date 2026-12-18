@@ -55,21 +55,22 @@ remote_git() {
 
 # Brings the cron-only worktree to exactly origin/main. That worktree is never edited by
 # hand, so discarding its local changes (the previous run's on-disk state file) is intended;
-# --detach leaves any old local branch ref untouched. Returns non-zero, after logging the
-# failed step, on any failure.
+# --detach leaves any old local branch ref untouched. The fully qualified
+# refs/remotes/origin/main (written by the fetch) cannot be shadowed by a local branch or tag
+# named origin/main. Returns non-zero, after logging the failed step, on any failure.
 sync_checkout() {
   local step out head_sha main_sha
   for step in \
     "fetch origin +refs/heads/main:refs/remotes/origin/main" \
-    "checkout --force --detach origin/main" \
-    "reset --hard origin/main"; do
+    "checkout --force --detach refs/remotes/origin/main" \
+    "reset --hard refs/remotes/origin/main"; do
     if ! remote_exec "$(remote_git "$step")" >>"$LOG_FILE" 2>&1; then
       log "ERROR: sync step failed: git $step (in $WIN_REPO_PATH)"
       return 1
     fi
   done
-  if ! out="$(remote_exec "$(remote_git rev-parse HEAD origin/main)" 2>>"$LOG_FILE")"; then
-    log "ERROR: sync step failed: git rev-parse HEAD origin/main (in $WIN_REPO_PATH)"
+  if ! out="$(remote_exec "$(remote_git rev-parse HEAD refs/remotes/origin/main)" 2>>"$LOG_FILE")"; then
+    log "ERROR: sync step failed: git rev-parse HEAD refs/remotes/origin/main (in $WIN_REPO_PATH)"
     return 1
   fi
   # Only the last two lines: an SSH banner may precede git's output.
