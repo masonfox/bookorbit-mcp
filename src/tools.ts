@@ -34,7 +34,14 @@ import {
   sessionInputShape,
 } from "./tool-inputs.js";
 import { smartScopeBooksInputShape } from "./query-schema.js";
-import { libraryIdsSchema, unsupportedUserStatParam } from "./statistics-params.js";
+import {
+  READING_STATS_PERIOD_PATTERN,
+  STOP_MEDIA,
+  STOP_STAGES,
+  isDateKey,
+  libraryIdsSchema,
+  userStatRefusal,
+} from "./statistics-params.js";
 import type { BookService } from "./book-service.js";
 import {
   BOOK_SHELF_TYPES,
@@ -898,34 +905,48 @@ export function registerTools(
 
       title: "Get a reading statistic",
       description:
-        "Get one pre-aggregated chart of the signed-in user's personal reading activity " +
-        "(derived from reading sessions + progress; for library-wide analytics use " +
-        "get_library_statistic). Pick a 'kind':\n" +
-        "- Activity over time: daily-reading, reading-heatmap, completion-timeline.\n" +
-        "- When they read: peak-hours (by hour), favorite-days (by weekday), " +
-        "session-timeline (one ISO week), session-archetypes.\n" +
-        "- Pace & finishing: reading-pace, completion-latency, completion-race, " +
-        "reading-survival, progress-funnel, goal-trajectory.\n" +
-        "- Breakdowns: genre-reading-time, author-genre-chord, reading-source-distribution.\n" +
-        "Optionally restrict to libraryIds (every kind). Other parameters are accepted per " +
-        "kind: 'days' (trailing look-back window) and 'comparePrevious' by every kind except " +
-        "session-timeline (only progress-funnel uses comparePrevious); 'year'/'week' only by " +
-        "session-timeline; 'goalBooks' only by goal-trajectory. Any other combination is " +
-        "refused before sending (BookOrbit rejects it with 400).",
+        "Get one pre-aggregated card of the signed-in user's personal reading (BookOrbit's " +
+        "My Reading, from reading sessions and progress; for library-wide analytics use " +
+        "get_library_statistic, for headline totals get_reading_stats). Pick a 'kind':\n" +
+        "- The year: reading-year (totals for the period), reading-calendar (reading per day), " +
+        "reading-day (one day's sessions; needs 'day'), reading-rhythm (when they read), " +
+        "session-length.\n" +
+        "- Books: nightstand (books in play), finished-books, genre-hours (time per genre).\n" +
+        "- Stopping: where-you-stop (where unfinished books stall), where-you-stop-books (the " +
+        "books at one stage; needs 'stage', at most 50 books).\n" +
+        "- A week: session-timeline (one ISO week of sessions).\n" +
+        "Every kind accepts libraryIds. Other parameters apply per kind: 'period' to every " +
+        "kind except session-timeline and reading-day; 'day' only to reading-day; 'stage' and " +
+        "'medium' only to where-you-stop-books; 'year'/'week' only to session-timeline. A " +
+        "misplaced or missing parameter is refused before sending (BookOrbit rejects it " +
+        "with 400).",
       inputSchema: {
         kind: z.enum(USER_STAT_KINDS).describe("Which reading statistic to fetch."),
-        libraryIds: z
-          .array(z.number().int())
-          .optional()
-          .describe("Restrict to these library ids (default: all visible)."),
-        days: z
-          .number()
-          .int()
-          .min(1)
-          .max(3650)
+        libraryIds: libraryIdsSchema(),
+        period: z
+          .string()
+          .regex(READING_STATS_PERIOD_PATTERN, "Use a four-digit year or last-12-months.")
           .optional()
           .describe(
-            "Trailing look-back window in days. Per-kind default; refused for session-timeline.",
+            "A four-digit year (e.g. '2026') or 'last-12-months'. Default: the current year " +
+              "in the user's time zone. Not for session-timeline or reading-day.",
+          ),
+        day: z
+          .string()
+          .refine(isDateKey, "Use a real YYYY-MM-DD date.")
+          .optional()
+          .describe("Required for reading-day, and only for it: the day as YYYY-MM-DD."),
+        stage: z
+          .enum(STOP_STAGES)
+          .optional()
+          .describe(
+            "Required for where-you-stop-books, and only for it: how far in the books stopped.",
+          ),
+        medium: z
+          .enum(STOP_MEDIA)
+          .optional()
+          .describe(
+            "Only for where-you-stop-books: all (default), reading or listening.",
           ),
         year: z
           .number()
@@ -941,39 +962,20 @@ export function registerTools(
           .max(53)
           .optional()
           .describe("Only for session-timeline: ISO week number. Default current."),
-        comparePrevious: z
-          .boolean()
-          .optional()
-          .describe(
-            "Used by progress-funnel: also compute the previous window. Default false. " +
-              "Refused for session-timeline.",
-          ),
-        goalBooks: z
-          .number()
-          .int()
-          .min(1)
-          .max(240)
-          .optional()
-          .describe("Only for goal-trajectory: annual books goal. Default 12."),
       },
     },
-    async ({ kind, libraryIds, days, year, week, comparePrevious, goalBooks }) =>
+    async ({ kind, libraryIds, period, day, stage, medium, year, week }) =>
       guard(async () => {
-        const refusal = unsupportedUserStatParam(kind, {
-          days,
-          comparePrevious,
-          year,
-          week,
-          goalBooks,
-        });
+        const refusal = userStatRefusal(kind, { period, day, stage, medium, year, week });
         if (refusal) return fail(`${refusal}\nNo request was sent.`);
         const data = await client.getUserStatistic(kind, {
           libraryIds,
-          days,
+          period,
+          day,
+          stage,
+          medium,
           year,
           week,
-          comparePrevious,
-          goalBooks,
         });
         return ok({ kind, data });
       }),

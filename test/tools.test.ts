@@ -778,18 +778,7 @@ test("libraryIds must be positive", async () => {
 });
 
 test("statistics tool descriptions don't claim parameters are ignored", async () => {
-  const descriptions = new Map<string, string>();
-  const server = {
-    registerTool(name: string, cfg: { description?: string }) {
-      descriptions.set(name, cfg.description ?? "");
-    },
-  };
-  const dir = await mkdtemp(join(tmpdir(), "bookorbit-tools-"));
-  registerTools(
-    server as never,
-    stubClient(),
-    new BookService(stubClient(), new BookCache(dir)),
-  );
+  const descriptions = await toolDescriptions();
   for (const name of ["get_library_statistic", "get_reading_statistic"]) {
     const d = descriptions.get(name);
     assert.ok(d, `${name} registered`);
@@ -845,16 +834,78 @@ test("library statistics descriptions name no removed kinds or params", async ()
   }
 });
 
+/** The 15 reading kinds BookOrbit v3.13.0 removed. */
+const REMOVED_READING_KINDS = [
+  "daily-reading",
+  "reading-heatmap",
+  "reading-pace",
+  "peak-hours",
+  "favorite-days",
+  "session-archetypes",
+  "completion-timeline",
+  "completion-latency",
+  "completion-race",
+  "progress-funnel",
+  "reading-survival",
+  "goal-trajectory",
+  "genre-reading-time",
+  "author-genre-chord",
+  "reading-source-distribution",
+];
+
+test("reading statistics descriptions name no removed kinds or params", async () => {
+  const descriptions = await toolDescriptions();
+  const d = descriptions.get("get_reading_statistic")!;
+  for (const removed of [
+    ...REMOVED_READING_KINDS,
+    "'days'",
+    "comparePrevious",
+    "goalBooks",
+    "activity-",
+  ]) {
+    assert.ok(!d.includes(removed), `get_reading_statistic mentions ${removed}`);
+  }
+});
+
+test("get_reading_statistic rejects removed kinds without sending", async () => {
+  const { call } = await setup();
+  statisticCalls.length = 0;
+  for (const kind of [...REMOVED_READING_KINDS, "activity-overview"]) {
+    await assert.rejects(call("get_reading_statistic", { kind }), /Invalid/);
+  }
+  // Retired parameters are stripped by the schema, never forwarded.
+  const { data } = await call("get_reading_statistic", {
+    kind: "reading-calendar",
+    days: 30,
+    comparePrevious: true,
+    goalBooks: 12,
+  });
+  assert.deepEqual(data.data.echoedOpts, {});
+  assert.deepEqual(statisticCalls, ["user:reading-calendar"]);
+});
+
 test("get_reading_statistic forwards per-kind extras", async () => {
   const { call } = await setup();
   const { data } = await call("get_reading_statistic", {
-    kind: "goal-trajectory",
-    days: 365,
-    goalBooks: 24,
+    kind: "where-you-stop-books",
+    period: "last-12-months",
+    stage: "after-75",
+    medium: "reading",
+    libraryIds: [2],
   });
-  assert.equal(data.kind, "goal-trajectory");
-  assert.equal(data.data.echoedOpts.days, 365);
-  assert.equal(data.data.echoedOpts.goalBooks, 24);
+  assert.equal(data.kind, "where-you-stop-books");
+  assert.deepEqual(data.data.echoedOpts, {
+    libraryIds: [2],
+    period: "last-12-months",
+    stage: "after-75",
+    medium: "reading",
+  });
+
+  const day = await call("get_reading_statistic", {
+    kind: "reading-day",
+    day: "2026-12-01",
+  });
+  assert.deepEqual(day.data.data.echoedOpts, { day: "2026-12-01" });
 });
 
 test("get_reading_statistic sends year/week for session-timeline", async () => {
@@ -872,45 +923,74 @@ test("get_reading_statistic refuses parameters the kind's DTO rejects", async ()
   const { call } = await setup();
   statisticCalls.length = 0;
 
-  const days = await call("get_reading_statistic", {
+  const period = await call("get_reading_statistic", {
     kind: "session-timeline",
-    days: 30,
+    period: "2026",
   });
-  assert.equal(days.res.isError, true);
-  const daysText = days.res.content[0]!.text!;
-  assert.match(daysText, /'days' applies to every kind except session-timeline/);
-  assert.match(daysText, /No request was sent/);
+  assert.equal(period.res.isError, true);
+  const periodText = period.res.content[0]!.text!;
+  assert.match(periodText, /'period' applies to every kind except session-timeline/);
+  assert.match(periodText, /not session-timeline/);
+  assert.match(periodText, /No request was sent/);
 
-  const goal = await call("get_reading_statistic", {
-    kind: "daily-reading",
-    goalBooks: 12,
+  const stage = await call("get_reading_statistic", {
+    kind: "reading-year",
+    stage: "after-75",
   });
-  assert.equal(goal.res.isError, true);
+  assert.equal(stage.res.isError, true);
   assert.match(
-    goal.res.content[0]!.text!,
-    /'goalBooks' applies only to goal-trajectory, not daily-reading/,
+    stage.res.content[0]!.text!,
+    /'stage' applies only to where-you-stop-books, not reading-year/,
   );
 
-  const week = await call("get_reading_statistic", { kind: "goal-trajectory", week: 3 });
-  assert.equal(week.res.isError, true);
-  assert.match(week.res.content[0]!.text!, /'week' applies only to session-timeline/);
+  const year = await call("get_reading_statistic", { kind: "nightstand", year: 2026 });
+  assert.equal(year.res.isError, true);
+  assert.match(year.res.content[0]!.text!, /'year' applies only to session-timeline/);
 
-  const cmp = await call("get_reading_statistic", {
-    kind: "session-timeline",
-    comparePrevious: true,
+  const day = await call("get_reading_statistic", {
+    kind: "reading-calendar",
+    day: "2026-12-01",
   });
-  assert.equal(cmp.res.isError, true);
-  assert.match(cmp.res.content[0]!.text!, /'comparePrevious'/);
+  assert.equal(day.res.isError, true);
+  assert.match(day.res.content[0]!.text!, /'day' applies only to reading-day/);
 
   assert.deepEqual(statisticCalls, []);
+});
 
-  // goalBooks is accepted by goal-trajectory.
-  const ok = await call("get_reading_statistic", {
-    kind: "goal-trajectory",
-    goalBooks: 12,
-  });
-  assert.equal(ok.data.data.echoedOpts.goalBooks, 12);
-  assert.deepEqual(statisticCalls, ["user:goal-trajectory"]);
+test("get_reading_statistic refuses missing required parameters", async () => {
+  const { call } = await setup();
+  statisticCalls.length = 0;
+
+  const stage = await call("get_reading_statistic", { kind: "where-you-stop-books" });
+  assert.equal(stage.res.isError, true);
+  assert.match(
+    stage.res.content[0]!.text!,
+    /'stage' is required for where-you-stop-books/,
+  );
+  assert.match(stage.res.content[0]!.text!, /No request was sent/);
+
+  const day = await call("get_reading_statistic", { kind: "reading-day" });
+  assert.equal(day.res.isError, true);
+  assert.match(day.res.content[0]!.text!, /'day' is required for reading-day/);
+
+  assert.deepEqual(statisticCalls, []);
+});
+
+test("get_reading_statistic rejects invalid period and day values", async () => {
+  const { call } = await setup();
+  statisticCalls.length = 0;
+  await assert.rejects(
+    call("get_reading_statistic", { kind: "reading-year", period: "2026-01" }),
+    /four-digit year or last-12-months/,
+  );
+  await assert.rejects(
+    call("get_reading_statistic", { kind: "reading-day", day: "2026-02-30" }),
+    /real YYYY-MM-DD date/,
+  );
+  await assert.rejects(
+    call("get_reading_statistic", { kind: "where-you-stop-books", stage: "half" }),
+  );
+  assert.deepEqual(statisticCalls, []);
 });
 
 test("get_dashboard_widget forwards kind and wraps the passthrough", async () => {

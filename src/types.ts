@@ -445,30 +445,25 @@ export const LIBRARY_STAT_KINDS = [
 export type LibraryStatKind = (typeof LIBRARY_STAT_KINDS)[number];
 
 /**
- * Personal reading-statistics charts (GET /user-statistics/{kind}). The value
- * doubles as the URL path segment. `summary` is excluded — it has its own
- * `get_reading_stats` tool. Each kind accepts only its DTO's parameters
- * (`statistics-params.ts`): `session-timeline` takes `year`/`week` but not
- * `days`; `goal-trajectory` adds `goalBooks`; only `progress-funnel` uses
- * `comparePrevious`, though every kind but `session-timeline` accepts it.
+ * Personal reading statistics (GET /user-statistics/...), BookOrbit v3.13.0: the session
+ * timeline and the unguarded My Reading cards. The value doubles as the path segment, except
+ * `reading-day` (`reading-day/<day>`) and `where-you-stop-books` (`where-you-stop/books`).
+ * `summary` has its own `get_reading_stats` tool. The `activity-*` routes are left out: they
+ * carry `@RequireAppAttest`. Each kind accepts only its DTO's parameters
+ * (`statistics-params.ts`).
  */
 export const USER_STAT_KINDS = [
-  "daily-reading",
-  "reading-heatmap",
-  "reading-pace",
-  "peak-hours",
-  "favorite-days",
   "session-timeline",
-  "session-archetypes",
-  "completion-timeline",
-  "completion-latency",
-  "completion-race",
-  "progress-funnel",
-  "reading-survival",
-  "goal-trajectory",
-  "genre-reading-time",
-  "author-genre-chord",
-  "reading-source-distribution",
+  "reading-year",
+  "reading-calendar",
+  "reading-day",
+  "reading-rhythm",
+  "nightstand",
+  "finished-books",
+  "genre-hours",
+  "where-you-stop",
+  "where-you-stop-books",
+  "session-length",
 ] as const;
 export type UserStatKind = (typeof USER_STAT_KINDS)[number];
 

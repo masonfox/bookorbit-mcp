@@ -69,9 +69,9 @@ Tool errors keep BookOrbit's status, path and message. Known failures add a one-
 | `get_reading_history(page?, pageSize?, year?, quarter?, outcomes?, search?, bookId?, sort?)` | Finished reads across the library (completed only by default), with per-month counts on page 1.                        |
 | `get_reading_history_summary(year?, quarter?)`                                               | Totals, records, outcomes, formats, sources and goal for a year, quarter or all time.                                  |
 | `get_reading_history_marks(attemptId)`                                                       | A read's highlight and journal preview (at most 3 and 2) with total counts.                                            |
-| `get_library_stats()` / `get_reading_stats()`                                                | Library and personal reading totals.                                                                                   |
-| `get_library_statistic(kind, libraryIds?)`                                                   | A library distribution, timeline, top-N chart, or metadata gauge.                                                      |
-| `get_reading_statistic(kind, days?, …)`                                                      | Personal reading charts with per-kind options.                                                                         |
+| `get_library_stats(libraryIds?)` / `get_reading_stats()`                                     | Library totals (the v3.13 Library Stats overview card) and personal reading totals.                                    |
+| `get_library_statistic(kind, libraryIds?)`                                                   | One of the 14 v3.13 Library Stats cards, `genre-distribution` or `metadata-score-distribution`.                        |
+| `get_reading_statistic(kind, period?, …)`                                                    | A My Reading card or the session timeline, with per-kind options (`period`, `day`, `stage`, `medium`, `year`, `week`). |
 | `get_dashboard_widget(kind)`                                                                 | Headline widgets such as streak, goal and projection. Use `list_annotations` for highlights.                           |
 
 **Half-star ratings (BookOrbit v3.11+).** Wherever a tool reports `rating` (`get_book`, `get_reading_history`, `get_reading_attempts`, and book-list items when BookOrbit sends a rating) it also reports `ratingExact`. That is BookOrbit's half-star value when there is one, otherwise `rating` (null when unrated), so read `ratingExact` for the precise rating. `rating` stays whole stars.
@@ -291,7 +291,7 @@ These 31 tools are registered in every configuration (no env var). They usually 
 | `list_metadata_providers(kind)`        | Valid `providers` values for `search_requestable_books` (`book`) or `search_author_metadata` (`author`). |
 | `get_audiobook_state(bookId, kind)`    | Audiobook bookmarks, playback state or track manifest (no audio content).                                |
 
-The fork also fixes `get_library_statistic` and `get_reading_statistic`: each chart kind accepts only its own optional parameters (BookOrbit rejects the others with 400), so a parameter the kind doesn't take is refused before sending. See [library statistics](docs/api/statistics.md) and [user statistics](docs/api/user-statistics.md).
+The fork also keeps `get_library_statistic` and `get_reading_statistic` on BookOrbit v3.13.0's statistics routes: each kind accepts only its own optional parameters (BookOrbit rejects the others with 400), so a parameter the kind doesn't take, or a missing required one, is refused before sending. The App Attest `activity-*` routes are not offered. See [library statistics](docs/api/statistics.md) and [user statistics](docs/api/user-statistics.md).
 
 ### Inbound auth
 

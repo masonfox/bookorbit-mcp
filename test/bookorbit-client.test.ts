@@ -277,59 +277,104 @@ test("getLibraryStats still uses /libraries/:id/stats", async () => {
   assert.equal(calls.at(-1), "GET https://ex.com/api/v1/libraries/7/stats");
 });
 
-test("getUserStatistic forwards days and per-kind extras", async () => {
-  const { fetch, calls } = mockFetch(() => json([]));
+test("getUserStatistic builds reading-day and where-you-stop/books paths", async () => {
+  const { fetch, calls } = mockFetch(() => json({}));
   const client = new BookOrbitClient({
     baseUrl: "https://ex.com",
     token: "t",
     fetchImpl: fetch,
   });
 
-  await client.getUserStatistic("peak-hours", { days: 30 });
+  await client.getUserStatistic("reading-day", { day: "2026-12-01", libraryIds: [2] });
   assert.equal(
     calls.at(-1),
-    "GET https://ex.com/api/v1/user-statistics/peak-hours?days=30",
+    "GET https://ex.com/api/v1/user-statistics/reading-day/2026-12-01?libraryIds=2",
   );
 
-  await client.getUserStatistic("session-timeline", { year: 2024, week: 1 });
+  await client.getUserStatistic("where-you-stop-books", {
+    stage: "25-to-50",
+    medium: "listening",
+    period: "last-12-months",
+  });
+  const url = new URL(calls.at(-1)!.replace(/^GET /, ""));
+  assert.equal(url.pathname, "/api/v1/user-statistics/where-you-stop/books");
+  assert.deepEqual([...url.searchParams.keys()].sort(), ["medium", "period", "stage"]);
+  assert.equal(url.searchParams.get("stage"), "25-to-50");
+  assert.equal(url.searchParams.get("medium"), "listening");
+  assert.equal(url.searchParams.get("period"), "last-12-months");
+
+  await client.getUserStatistic("reading-calendar", { period: "2025" });
   assert.equal(
     calls.at(-1),
-    "GET https://ex.com/api/v1/user-statistics/session-timeline?year=2024&week=1",
+    "GET https://ex.com/api/v1/user-statistics/reading-calendar?period=2025",
   );
 
-  await client.getUserStatistic("progress-funnel", { days: 90, comparePrevious: true });
-  assert.equal(
-    calls.at(-1),
-    "GET https://ex.com/api/v1/user-statistics/progress-funnel?days=90&comparePrevious=true",
-  );
+  await client.getUserStatistic("nightstand");
+  assert.equal(calls.at(-1), "GET https://ex.com/api/v1/user-statistics/nightstand");
+});
 
-  await client.getUserStatistic("goal-trajectory", { libraryIds: [1], goalBooks: 24 });
-  assert.equal(
-    calls.at(-1),
-    "GET https://ex.com/api/v1/user-statistics/goal-trajectory?libraryIds=1&goalBooks=24",
-  );
-
+test("session-timeline keeps year/week", async () => {
+  const { fetch, calls } = mockFetch(() => json({}));
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
   await client.getUserStatistic("session-timeline", { year: 2026, week: 10 });
   assert.equal(
     calls.at(-1),
     "GET https://ex.com/api/v1/user-statistics/session-timeline?year=2026&week=10",
   );
+});
 
-  // Parameters the kind's DTO doesn't declare are refused; nothing is sent.
-  const before = calls.length;
+test("getUserStatistic refuses before sending", async () => {
+  const { fetch, calls } = mockFetch(() => json({}));
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
   await assert.rejects(
-    client.getUserStatistic("session-timeline", { days: 30 }),
-    /'days' applies to every kind except session-timeline/,
+    client.getUserStatistic("session-timeline", { period: "2026" }),
+    /'period' applies to every kind except session-timeline, reading-day, not session-timeline/,
   );
   await assert.rejects(
-    client.getUserStatistic("daily-reading", { goalBooks: 12 }),
-    /'goalBooks' applies only to goal-trajectory/,
+    client.getUserStatistic("reading-year", { stage: "after-75" }),
+    /'stage' applies only to where-you-stop-books, not reading-year/,
   );
   await assert.rejects(
-    client.getUserStatistic("peak-hours", { year: 2026 }),
-    /'year' applies only to session-timeline/,
+    client.getUserStatistic("nightstand", { year: 2026 }),
+    /'year' applies only to session-timeline, not nightstand/,
   );
-  assert.equal(calls.length, before);
+  await assert.rejects(client.getUserStatistic("reading-day"), /'day' is required/);
+  await assert.rejects(
+    client.getUserStatistic("where-you-stop-books"),
+    /'stage' is required for where-you-stop-books/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("reading-day", { day: "2026-02-30" }),
+    /'day' must be a real YYYY-MM-DD date/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("reading-day", { day: "../summary" }),
+    /'day' must be a real YYYY-MM-DD date/,
+  );
+  await assert.rejects(
+    client.getUserStatistic("reading-year", { period: "2026-01" }),
+    /'period' must be a four-digit year or last-12-months/,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("reading summary stays on /user-statistics/summary", async () => {
+  const { fetch, calls } = mockFetch(() => json({ trackedBooks: 1 }));
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
+  await client.getUserStatisticsSummary();
+  assert.deepEqual(calls, ["GET https://ex.com/api/v1/user-statistics/summary"]);
 });
 
 test("dashboard, shelf, collection and author-metadata build the right paths", async () => {

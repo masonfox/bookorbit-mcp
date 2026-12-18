@@ -28,9 +28,9 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 5. Reading statistics (B3)
 
-- [ ] 5.1 Tests first: in `test/statistics-params.test.ts`, add the exact `USER_STAT_KINDS` (11, with no `activity-*`) and the per-kind parameter table, including required `day`/`stage`, the `period` regex and the `day` calendar check. In `test/bookorbit-client.test.ts`, add paths for `reading-day` and `where-you-stop-books` and refusals in the client. In `test/tools.test.ts`, add: `daily-reading` rejected, wrong-kind and missing-parameter refusals with no request sent, and `get_reading_stats` still on `/user-statistics/summary`.
-- [ ] 5.2 Implement the new `USER_STAT_KINDS`, `USER_STAT_PARAM_KINDS`, `missingUserStatParam`, `getUserStatistic` path building and the tool schema (`period`, `day`, `stage`, `medium`, `year`, `week`). Remove `days`/`comparePrevious`/`goalBooks`, and update the descriptions.
-- [ ] 5.3 Rewrite `docs/api/statistics.md` and `docs/api/user-statistics.md` from the v3.13.0 controller, DTOs and types (the parameter table in design.md). Update the README statistics rows.
+- [x] 5.1 Tests first: in `test/statistics-params.test.ts`, add the exact `USER_STAT_KINDS` (11, with no `activity-*`) and the per-kind parameter table, including required `day`/`stage`, the `period` regex and the `day` calendar check. In `test/bookorbit-client.test.ts`, add paths for `reading-day` and `where-you-stop-books` and refusals in the client. In `test/tools.test.ts`, add: `daily-reading` rejected, wrong-kind and missing-parameter refusals with no request sent, and `get_reading_stats` still on `/user-statistics/summary`.
+- [x] 5.2 Implement the new `USER_STAT_KINDS`, `USER_STAT_PARAM_KINDS`, `missingUserStatParam`, `getUserStatistic` path building and the tool schema (`period`, `day`, `stage`, `medium`, `year`, `week`). Remove `days`/`comparePrevious`/`goalBooks`, and update the descriptions.
+- [x] 5.3 Rewrite `docs/api/statistics.md` and `docs/api/user-statistics.md` from the v3.13.0 controller, DTOs and types (the parameter table in design.md). Update the README statistics rows.
 
 ## 6. CAWPILE reads and series sort (G1)
 
