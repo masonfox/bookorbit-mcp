@@ -9,13 +9,15 @@
  * effects beyond the state file.
  *
  * Usage: node --import tsx scripts/check-bookorbit-version.mts [--commit]
- *   --commit   `git add` + `git commit` the updated .bookorbit-version-watch.json in THIS
+ *   (default)  rewrites lastCheckedAt/lastCheckedVersion in .bookorbit-version-watch.json
+ *              on disk only; nothing is staged or committed. This is what the weekly cron
+ *              wrapper runs: it first syncs its cron-only worktree to origin/main, so the
+ *              tracked baseline is always main's, and the next sync discards the on-disk
+ *              edit. Routine runs must never commit, or that worktree diverges from main.
+ *   --commit   manual use only: `git add` + `git commit` the updated state file in THIS
  *              repo (the one the script lives in), and only that file: the commit uses a
  *              pathspec, so anything else already staged stays staged and uncommitted. An
  *              unchanged state file makes no commit; any other git failure exits 1.
- *              Without --commit the state file is still rewritten on disk but left staged
- *              for the caller to commit (or discard) — the weekly cron wrapper always
- *              passes --commit so the detection timestamp/version lands in git history.
  *
  * Exit codes:
  *   0  ran successfully (newer version or not — check the JSON on stdout)
@@ -38,7 +40,6 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const STATE_FILE_NAME = ".bookorbit-version-watch.json";
-const STATE_FILE = join(REPO_ROOT, STATE_FILE_NAME);
 const GITHUB_REPO = "bookorbit/bookorbit"; // the BookOrbit *application*, not this MCP repo
 const RELEASES_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 const FALLBACK_FEED = `https://github.com/${GITHUB_REPO}/releases.atom`;
@@ -74,14 +75,14 @@ function assertVersionTag(tag: unknown, source: string): asserts tag is string {
   }
 }
 
-function readState(): State {
-  const raw = JSON.parse(readFileSync(STATE_FILE, "utf8"));
-  assertVersionTag(raw.trackedVersion, `${STATE_FILE} "trackedVersion"`);
+function readState(stateFile: string): State {
+  const raw = JSON.parse(readFileSync(stateFile, "utf8"));
+  assertVersionTag(raw.trackedVersion, `${stateFile} "trackedVersion"`);
   return raw;
 }
 
-function writeState(state: State): void {
-  writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + "\n");
+function writeState(stateFile: string, state: State): void {
+  writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
 }
 
 /**
@@ -101,11 +102,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-async function fetchLatestRelease(): Promise<{
+export interface LatestRelease {
   tag: string;
   url: string;
   body: string;
-}> {
+}
+
+async function fetchLatestRelease(): Promise<LatestRelease> {
   const res = await fetch(RELEASES_API, {
     headers: {
       Accept: "application/vnd.github+json",
@@ -152,10 +155,25 @@ export function commitStateFile(
   return true;
 }
 
-async function main(): Promise<void> {
-  const shouldCommit = process.argv.includes("--commit");
-  const state = readState();
-  const { tag: latestVersion, url: releaseUrl, body } = await fetchLatestRelease();
+export interface RunCheckOptions {
+  /** Commit the state file (manual use only; the cron wrapper never passes --commit). */
+  commit: boolean;
+  /** Repo whose .bookorbit-version-watch.json is read, written and (with commit) committed. */
+  repoDir?: string;
+  fetchRelease?: () => Promise<LatestRelease>;
+  env?: NodeJS.ProcessEnv;
+}
+
+/** One detector run: read the baseline, compare with the latest release, record the check. */
+export async function runCheck({
+  commit,
+  repoDir = REPO_ROOT,
+  fetchRelease = fetchLatestRelease,
+  env = process.env,
+}: RunCheckOptions): Promise<CheckResult> {
+  const stateFile = join(repoDir, STATE_FILE_NAME);
+  const state = readState(stateFile);
+  const { tag: latestVersion, url: releaseUrl, body } = await fetchRelease();
   assertVersionTag(latestVersion, "GitHub latest release tag_name");
   const checkedAt = new Date().toISOString();
 
@@ -163,19 +181,20 @@ async function main(): Promise<void> {
 
   state.lastCheckedAt = checkedAt;
   state.lastCheckedVersion = latestVersion;
-  writeState(state);
+  writeState(stateFile, state);
 
-  if (gapAuditNeeded && shouldCommit) {
+  if (commit) {
+    // An unchanged state file makes no commit; a real git failure propagates and exits 1.
     commitStateFile(
-      `chore(version-watch): BookOrbit ${latestVersion} detected (tracked: ${state.trackedVersion})`,
+      gapAuditNeeded
+        ? `chore(version-watch): BookOrbit ${latestVersion} detected (tracked: ${state.trackedVersion})`
+        : `chore(version-watch): checked, still on ${state.trackedVersion}`,
+      repoDir,
+      env,
     );
-  } else if (shouldCommit) {
-    // Still commit routine check-ins so lastCheckedAt has a git history. An unchanged state
-    // file makes no commit; a real git failure propagates and exits 1.
-    commitStateFile(`chore(version-watch): checked, still on ${state.trackedVersion}`);
   }
 
-  const result: CheckResult = {
+  return {
     gapAuditNeeded,
     trackedVersion: state.trackedVersion,
     latestVersion,
@@ -183,6 +202,10 @@ async function main(): Promise<void> {
     releaseNotesExcerpt: body.slice(0, 500),
     checkedAt,
   };
+}
+
+async function main(): Promise<void> {
+  const result = await runCheck({ commit: process.argv.includes("--commit") });
   console.log(JSON.stringify(result));
 }
 
