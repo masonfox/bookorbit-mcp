@@ -1,6 +1,6 @@
 /**
  * Generates `src/admin-routes.json`, the BookOrbit route catalog used by the admin escape-hatch
- * tools, from a BookOrbit v3.12.0 source checkout.
+ * tools, from a BookOrbit v3.13.0 source checkout.
  *
  * Usage: node --import tsx scripts/generate-route-catalog.mts <bookorbit-checkout> [out-file]
  *
@@ -9,13 +9,21 @@
  * handler name, the required permissions, `readKeySafe` (`@KeyReadSafe`) and `apiKeyForbidden`
  * (`@InteractiveOnly` without `@AllowApiKey`, or `@RequireAppAttest`). Output is sorted, two-space
  * JSON so that re-running against the same checkout is byte-identical.
+ *
+ * Route paths may be string literals, `{ path }` objects, arrays, or constants: identifiers and
+ * property accesses (`LIBRARY_STATS_ROUTES.overview`) on `const` object literals (optionally
+ * `as const`/`satisfies`). Constants resolve locally, through relative imports, or through the
+ * `@bookorbit/types` workspace package, following `export * from` re-exports. Anything else stops
+ * generation with an error naming the file and the expression; nothing is skipped silently.
+ *
+ * Importing this module does not run it; `generateCatalog(root)` is exported for tests.
  */
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-interface RouteEntry {
+export interface RouteEntry {
   method: string;
   path: string;
   handler: string;
@@ -47,7 +55,15 @@ const EXPECTED_PREFIX_EXCLUDES = [
 ];
 const EXCLUDED_CONTROLLER_PATH = "kobo/:deviceToken";
 
-class GeneratorError extends Error {}
+/**
+ * Workspace packages a controller may import constants from, mapped to their entry module
+ * relative to the checkout root. Any other non-relative specifier still fails loudly.
+ */
+const WORKSPACE_PACKAGES: Record<string, string> = {
+  "@bookorbit/types": join("packages", "types", "src", "index.ts"),
+};
+
+export class GeneratorError extends Error {}
 
 function fail(message: string): never {
   throw new GeneratorError(message);
@@ -107,7 +123,20 @@ function hasDecorator(node: ts.Node, name: string): boolean {
   return findCalls(node, name).length > 0;
 }
 
+/** The checkout being generated; workspace package imports resolve against it. */
+let checkoutRoot = "";
+
 function resolveModule(fromFile: string, specifier: string): string | undefined {
+  const workspaceEntry = WORKSPACE_PACKAGES[specifier];
+  if (workspaceEntry !== undefined) {
+    const entry = join(checkoutRoot, workspaceEntry);
+    try {
+      if (statSync(entry).isFile()) return entry;
+    } catch {
+      // unresolved: the caller fails loudly
+    }
+    return undefined;
+  }
   if (!specifier.startsWith(".")) return undefined;
   const base = resolve(dirname(fromFile), specifier);
   for (const candidate of [`${base}.ts`, join(base, "index.ts"), base]) {
@@ -120,25 +149,72 @@ function resolveModule(fromFile: string, specifier: string): string | undefined 
   return undefined;
 }
 
-function findConstString(source: ts.SourceFile, name: string): string | undefined {
+interface ConstRef {
+  source: ts.SourceFile;
+  expr: ts.Expression;
+}
+
+/** Strips `as const`, `satisfies T`, type assertions and parentheses. */
+function unwrap(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isParenthesizedExpression(current) ||
+    ts.isTypeAssertionExpression(current)
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+/** A top-level `const` declared in the file itself. */
+function findLocalConst(source: ts.SourceFile, name: string): ConstRef | undefined {
   for (const statement of source.statements) {
     if (!ts.isVariableStatement(statement)) continue;
+    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
       if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer) {
-        const init = decl.initializer;
-        if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
-          return init.text;
-        }
+        return { source, expr: decl.initializer };
       }
     }
   }
   return undefined;
 }
 
-/** Resolves a string constant declared in the file itself or in a relatively imported module. */
-function resolveIdentifier(source: ts.SourceFile, name: string): string {
-  const local = findConstString(source, name);
-  if (local !== undefined) return local;
+/** A const a module declares, or re-exports through `export * from`. */
+function findExportedConst(
+  file: string,
+  name: string,
+  visited: Set<string>,
+): ConstRef | undefined {
+  if (visited.has(file)) return undefined;
+  visited.add(file);
+  const source = parse(file);
+  const local = findLocalConst(source, name);
+  if (local) return local;
+  for (const statement of source.statements) {
+    if (
+      !ts.isExportDeclaration(statement) ||
+      statement.exportClause ||
+      !statement.moduleSpecifier ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
+      continue;
+    }
+    const target = resolveModule(file, statement.moduleSpecifier.text);
+    if (!target)
+      fail(`${file}: cannot resolve re-export ${statement.moduleSpecifier.text}`);
+    const found = findExportedConst(target, name, visited);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Resolves a const declared in the file itself or imported (relatively or from a package). */
+function lookupConst(source: ts.SourceFile, name: string): ConstRef {
+  const local = findLocalConst(source, name);
+  if (local) return local;
   for (const statement of source.statements) {
     if (
       !ts.isImportDeclaration(statement) ||
@@ -153,12 +229,64 @@ function resolveIdentifier(source: ts.SourceFile, name: string): string {
       const target = resolveModule(source.fileName, statement.moduleSpecifier.text);
       if (!target) fail(`${source.fileName}: cannot resolve module for ${name}`);
       const imported = (element.propertyName ?? element.name).text;
-      const value = findConstString(parse(target), imported);
-      if (value === undefined) fail(`${target}: no string const ${imported}`);
-      return value;
+      const found = findExportedConst(target, imported, new Set());
+      if (!found) fail(`${target}: no const ${imported}`);
+      return found;
     }
   }
   fail(`${source.fileName}: cannot resolve identifier ${name}`);
+}
+
+function propertyKey(name: ts.PropertyName): string | undefined {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name)) return name.text;
+  return undefined;
+}
+
+/** Resolves an expression to a const object literal, following identifiers and `X.y`. */
+function evalObject(
+  source: ts.SourceFile,
+  expr: ts.Expression,
+): { source: ts.SourceFile; obj: ts.ObjectLiteralExpression } {
+  const e = unwrap(expr);
+  if (ts.isObjectLiteralExpression(e)) return { source, obj: e };
+  if (ts.isIdentifier(e)) {
+    const ref = lookupConst(source, e.text);
+    return evalObject(ref.source, ref.expr);
+  }
+  if (ts.isPropertyAccessExpression(e)) {
+    const ref = evalProperty(source, e);
+    return evalObject(ref.source, ref.expr);
+  }
+  fail(`${source.fileName}: not a const object: ${e.getText(source)}`);
+}
+
+function evalProperty(
+  source: ts.SourceFile,
+  access: ts.PropertyAccessExpression,
+): ConstRef {
+  const parent = evalObject(source, access.expression);
+  const key = access.name.text;
+  for (const prop of parent.obj.properties) {
+    if (ts.isPropertyAssignment(prop) && propertyKey(prop.name) === key) {
+      return { source: parent.source, expr: prop.initializer };
+    }
+  }
+  fail(`${parent.source.fileName}: no property ${key} for ${access.getText(source)}`);
+}
+
+/** Resolves a string constant: a literal, an identifier or a property access. */
+function evalString(source: ts.SourceFile, expr: ts.Expression): string {
+  const e = unwrap(expr);
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+  if (ts.isIdentifier(e)) {
+    const ref = lookupConst(source, e.text);
+    return evalString(ref.source, ref.expr);
+  }
+  if (ts.isPropertyAccessExpression(e)) {
+    const ref = evalProperty(source, e);
+    return evalString(ref.source, ref.expr);
+  }
+  fail(`${source.fileName}: not a string constant: ${e.getText(source)}`);
 }
 
 /** Returns every path a `@Controller(...)` or route decorator argument declares. */
@@ -167,7 +295,16 @@ function pathsOf(source: ts.SourceFile, args: readonly ts.Expression[]): string[
   const arg = args[0];
   if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))
     return [arg.text];
-  if (ts.isIdentifier(arg)) return [resolveIdentifier(source, arg.text)];
+  if (ts.isIdentifier(arg) || ts.isPropertyAccessExpression(arg)) {
+    try {
+      return [evalString(source, arg)];
+    } catch (error) {
+      if (!(error instanceof GeneratorError)) throw error;
+      fail(
+        `${source.fileName}: cannot resolve path argument ${arg.getText(source)} (${error.message})`,
+      );
+    }
+  }
   if (ts.isArrayLiteralExpression(arg)) {
     return arg.elements.flatMap((element) => pathsOf(source, [element]));
   }
@@ -325,7 +462,8 @@ function classChain(source: ts.SourceFile, decl: ts.ClassDeclaration): ClassLink
   }
 }
 
-function generateCatalog(root: string): RouteEntry[] {
+export function generateCatalog(root: string): RouteEntry[] {
+  checkoutRoot = resolve(root);
   checkPrefixExcludes(root);
   const enumValues = loadPermissions(root);
   const entries: RouteEntry[] = [];
@@ -413,13 +551,25 @@ function main(): void {
     `Wrote ${entries.length} routes (${forbidden} apiKeyForbidden, ${readSafe} readKeySafe) to ${relative(process.cwd(), out)}`,
   );
 }
+/** True when this file is the process entry point (not imported, e.g. by a test). */
+function isEntryPoint(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const here = fileURLToPath(import.meta.url);
+  const there = resolve(entry);
+  return process.platform === "win32"
+    ? here.toLowerCase() === there.toLowerCase()
+    : here === there;
+}
 
-try {
-  main();
-} catch (error) {
-  if (error instanceof GeneratorError) {
-    console.error(`generate-route-catalog: ${error.message}`);
-    process.exit(1);
+if (isEntryPoint()) {
+  try {
+    main();
+  } catch (error) {
+    if (error instanceof GeneratorError) {
+      console.error(`generate-route-catalog: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
   }
-  throw error;
 }

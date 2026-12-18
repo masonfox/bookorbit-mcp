@@ -4,13 +4,16 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 1. Baseline
 
-- [ ] 1.1 Run `npm ci` and the five checks on the unchanged branch, and record the test count. Note the known Windows `test/cache.test.ts` EPERM flake if it shows up.
+- [x] 1.1 Run `npm ci` and the five checks on the unchanged branch, and record the test count. Note the known Windows `test/cache.test.ts` EPERM flake if it shows up.
+  - Done: `npm ci` plus the five checks pass on the unchanged branch; 647 tests, 647 pass. No `cache.test.ts` EPERM flake on this run.
 
 ## 2. Route-catalog generator (D1)
 
-- [ ] 2.1 Add `test/fixtures/route-catalog/` (synthetic: `server/src/main.ts` with the expected prefix excludes, `packages/types/src/{index,permissions,routes}.ts` with an `export *` chain, `as const` and `satisfies` route objects and a string const, and controllers that use `X.y`, imported `@bookorbit/types` constants, `@KeyReadSafe`, `@InteractiveOnly`/`@AllowApiKey` and `@RequireAppAttest`, plus one with an unresolvable `ROUTES[name]`). Add `test/generate-route-catalog.test.ts`. It fails on the old script.
-- [ ] 2.2 Export `generateCatalog` and run `main()` only when executed directly. Add the `@bookorbit/types` workspace mapping, `export *` following and property-access resolution (design decision 8). Update the header comment (v3.13.0).
-- [ ] 2.3 Check that the fixed generator on a `v3.12.0` checkout gives output byte-identical to the committed `src/admin-routes.json`, and record that here.
+- [x] 2.1 Add `test/fixtures/route-catalog/` (synthetic: `server/src/main.ts` with the expected prefix excludes, `packages/types/src/{index,permissions,routes}.ts` with an `export *` chain, `as const` and `satisfies` route objects and a string const, and controllers that use `X.y`, imported `@bookorbit/types` constants, `@KeyReadSafe`, `@InteractiveOnly`/`@AllowApiKey` and `@RequireAppAttest`, plus one with an unresolvable `ROUTES[name]`). Add `test/generate-route-catalog.test.ts`. It fails on the old script.
+  - Done. The old script fails the test (importing it runs `main()`, so the file reports 0 pass / 1 fail).
+- [x] 2.2 Export `generateCatalog` and run `main()` only when executed directly. Add the `@bookorbit/types` workspace mapping, `export *` following and property-access resolution (design decision 8). Update the header comment (v3.13.0).
+- [x] 2.3 Check that the fixed generator on a `v3.12.0` checkout gives output byte-identical to the committed `src/admin-routes.json`, and record that here.
+  - Done: on a `git archive` of `v3.12.0` the fixed generator wrote 1031 routes (125 / 25), and `cmp` with the committed `src/admin-routes.json` reported no difference.
 
 ## 3. Catalog regeneration (D1)
 
