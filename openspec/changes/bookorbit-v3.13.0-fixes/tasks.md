@@ -51,5 +51,7 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 9. Verification
 
-- [ ] 9.1 Run the five checks and record the test count. Confirm `test/admin-gating.test.ts` still pins 92/121 tools.
+- [x] 9.1 Run the five checks and record the test count. Confirm `test/admin-gating.test.ts` still pins 92/121 tools.
+  - Done: `format:check`, `lint`, `typecheck` and `build` pass; `npm test` runs 685 tests, 685 pass (baseline 647, so 38 more). `test/admin-gating.test.ts` still pins 92/121. The known Windows `test/cache.test.ts` flake (`EPERM` on an atomic rename in "published snapshots stay complete while their replacement is being written") showed up in some full runs and passed on rerun; that file is unchanged.
 - [ ] 9.2 Live checks (gitignored `.env`, against the live v3.13.0 server), reported separately from the offline results: `node --import tsx scripts/smoke.mts`, `node --import tsx scripts/mcp-check.mts`, and through the built server, `get_library_stats`, `get_library_statistic` (`library-authors`, `genre-distribution`), `get_reading_statistic` (`reading-calendar`, `session-timeline`, `where-you-stop-books` with `stage: "after-75"`) and `query_books` with a `cawpileScore isNotEmpty` rule. Each must return 200 data. Don't run any write.
+  - **Deferred, not done.** It needs the rebuilt `0.4.0-fox.4` image deployed against the live v3.13.0 server, so it runs after merge and deploy (coordinator condition 1). Nothing live was run in this change.
