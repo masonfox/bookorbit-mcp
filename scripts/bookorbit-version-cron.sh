@@ -47,10 +47,13 @@ remote_exec() {
   ssh "$SSH_ALIAS" "$1"
 }
 
-# A `git -C "<worktree>" <args>` command line. Plain double-quoted git invocations parse the
-# same in cmd, PowerShell and bash, so this does not depend on the remote default shell.
+# A `git -C "<worktree>" --git-dir=.git --work-tree=. <args>` command line. Plain
+# double-quoted git invocations parse the same in cmd, PowerShell and bash, so this does not
+# depend on the remote default shell. The explicit git dir stops git from walking up to an
+# enclosing repository when the worktree has no .git of its own (that fails instead); .git
+# may be a gitfile, as in a linked worktree.
 remote_git() {
-  printf 'git -C "%s" %s' "$WIN_REPO_PATH" "$*"
+  printf 'git -C "%s" --git-dir=.git --work-tree=. %s' "$WIN_REPO_PATH" "$*"
 }
 
 # Brings the cron-only worktree to exactly origin/main. That worktree is never edited by

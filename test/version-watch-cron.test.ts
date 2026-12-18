@@ -1,7 +1,14 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -212,6 +219,36 @@ test("a failed fetch fails the sync loudly and leaves the checkout alone", (t) =
   assert.equal(git(f.clone, "rev-parse", "HEAD"), f.staleSha);
 });
 
+test("a target without its own .git never syncs an enclosing repo", (t) => {
+  const f = staleFixture(t);
+  const sub = `${f.clone}/not-a-repo`;
+  mkdirSync(sub);
+  const trackingBefore = git(f.clone, "rev-parse", "refs/remotes/origin/main");
+
+  const r = sourced(`${LOCAL_TRANSPORT}\nsync_checkout`, {
+    ...fixtureEnv(f),
+    BOOKORBIT_WIN_REPO_PATH: sub,
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(readFileSync(f.log, "utf8"), /ERROR: sync step failed: git fetch origin/);
+  assert.equal(git(f.clone, "rev-parse", "HEAD"), f.staleSha);
+  assert.equal(git(f.clone, "rev-parse", "refs/remotes/origin/main"), trackingBefore);
+});
+
+test("sync works in a linked worktree (.git is a file)", (t) => {
+  const f = staleFixture(t);
+  const linked = `${f.root}/linked worktree`;
+  git(f.clone, "worktree", "add", "-q", "--detach", linked, f.staleSha);
+
+  const r = sourced(`${LOCAL_TRANSPORT}\nsync_checkout`, {
+    ...fixtureEnv(f),
+    BOOKORBIT_WIN_REPO_PATH: linked,
+  });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(git(linked, "rev-parse", "HEAD"), f.mainSha);
+  assert.equal(trackedVersion(linked), "v3.12.0");
+});
+
 test("main stops before the detector when the sync fails", (t) => {
   const f = staleFixture(t);
   const calls = `${f.root}/calls.txt`;
@@ -381,11 +418,14 @@ remote_exec "$(remote_git status)"`;
   assert.equal(
     defaults.stdout,
     "pc\nC:/Users/Mason Fox/orca/workspaces/bookorbit-mcp/bookorbit-version-watch\n" +
-      'pc|git -C "C:/Users/Mason Fox/orca/workspaces/bookorbit-mcp/bookorbit-version-watch" status|',
+      'pc|git -C "C:/Users/Mason Fox/orca/workspaces/bookorbit-mcp/bookorbit-version-watch" --git-dir=.git --work-tree=. status|',
   );
   const overridden = sourced(show, {
     BOOKORBIT_SSH_ALIAS: "other",
     BOOKORBIT_WIN_REPO_PATH: "/x/y",
   });
-  assert.equal(overridden.stdout, 'other\n/x/y\nother|git -C "/x/y" status|');
+  assert.equal(
+    overridden.stdout,
+    'other\n/x/y\nother|git -C "/x/y" --git-dir=.git --work-tree=. status|',
+  );
 });

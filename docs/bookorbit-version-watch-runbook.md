@@ -66,7 +66,7 @@ local-only check-in commit every week, while `origin/main` had moved on to v3.12
 the audit PRs. Every run then reported a gap against a baseline main had already passed.
 
 Now the wrapper first runs, each as its own `ssh` call,
-`git -C "<worktree>" fetch origin +refs/heads/main:refs/remotes/origin/main`,
+`git -C "<worktree>" --git-dir=.git --work-tree=. fetch origin +refs/heads/main:refs/remotes/origin/main`,
 `checkout --force --detach refs/remotes/origin/main`, `reset --hard refs/remotes/origin/main`,
 and `rev-parse HEAD refs/remotes/origin/main` (the hashes must match). The fully qualified ref
 cannot be shadowed by a local branch or tag named `origin/main`. The detector code and the
@@ -89,8 +89,10 @@ state file are therefore exactly `origin/main`'s on every run. Consequences:
   the worktree. If main ever changes the detector's dependencies, the run fails loudly; run
   `npm ci` in the worktree once.
 
-The plain `git -C "<path>" ...` command lines parse the same in cmd, PowerShell and bash, so
-the sync does not depend on the PC's default SSH shell.
+The plain `git -C "<path>" --git-dir=.git --work-tree=. ...` command lines parse the same in
+cmd, PowerShell and bash, so the sync does not depend on the PC's default SSH shell. The
+explicit `--git-dir=.git` means a path without its own `.git` fails the sync instead of git
+walking up to an enclosing repository; `.git` may be a file, as in a linked worktree.
 
 **Configuration.** `BOOKORBIT_SSH_ALIAS` (default `pc`) and `BOOKORBIT_WIN_REPO_PATH`
 (default the worktree path above) select the target; the defaults are the Mac mini
