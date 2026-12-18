@@ -111,3 +111,28 @@ test("get_reading_attempts passes cawpile through", async () => {
   assert.deepEqual(data.attempts[0].cawpile, cawpile);
   assert.equal(data.attempts[1].cawpile, null);
 });
+
+test("query_books sends CAWPILE rules and sort unchanged", async () => {
+  const query = recordingClient(() => json({ content: [], total: 0, page: 0, size: 25 }));
+  const { call } = tools(query.client);
+  const rules = [
+    { type: "rule", field: "cawpileScore", operator: "gte", value: 7.5 },
+    { type: "rule", field: "cawpileKind", operator: "eq", value: "fiction" },
+    { type: "rule", field: "cawpileC", operator: "between", value: 6, valueTo: 9 },
+  ];
+  const sort = [{ field: "cawpileScore", dir: "desc" }];
+  await call("query_books", { filter: { type: "group", join: "AND", rules }, sort });
+  assert.equal(query.requests.length, 1);
+  const [request] = query.requests;
+  assert.equal(request.method, "POST");
+  assert.equal(request.path, "/books/query");
+  const body = request.body as { filter: { rules: unknown }; sort: unknown };
+  assert.deepEqual(body.filter.rules, rules);
+  assert.deepEqual(body.sort, sort);
+
+  const invalid = { type: "rule", field: "cawpileC", operator: "eq", value: 7.5 };
+  await assert.rejects(
+    call("query_books", { filter: { type: "group", join: "AND", rules: [invalid] } }),
+  );
+  assert.equal(query.requests.length, 1);
+});
