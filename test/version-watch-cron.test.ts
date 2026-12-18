@@ -231,6 +231,35 @@ test("main stops before the detector when the sync fails", (t) => {
   assert.equal(existsSync(`${f.root}/hermes-calls.txt`), false);
 });
 
+for (const [name, revParse] of [
+  ["a single hash", (f: Fixture) => `${f.mainSha}\n`],
+  ["two different hashes", (f: Fixture) => `${f.staleSha}\n${f.mainSha}\n`],
+] as const) {
+  test(`a HEAD check returning ${name} fails the sync`, (t) => {
+    const f = staleFixture(t);
+    const calls = `${f.root}/calls.txt`;
+    const hermes = `${f.root}/hermes`;
+    writeFileSync(hermes, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const r = sourced(
+      `remote_exec() {
+  printf '%s\\n' "$1" >> "${calls}"
+  case "$1" in
+    *rev-parse*) printf '${revParse(f).replace(/\n/g, "\\n")}' ;;
+    git*) : ;;
+    *) return 99 ;;
+  esac
+}
+main`,
+      { ...fixtureEnv(f), HERMES_BIN: hermes },
+    );
+    assert.notEqual(r.status, 0);
+    const log = readFileSync(f.log, "utf8");
+    assert.match(log, /ERROR: sync check failed/);
+    assert.match(log, /detector not run/);
+    assert.doesNotMatch(readFileSync(calls, "utf8"), /check-bookorbit-version/);
+  });
+}
+
 test("the routine detector command never commits", async (t) => {
   const f = staleFixture(t);
   const cmd = sourced("detector_command", fixtureEnv(f));

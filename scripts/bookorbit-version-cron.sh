@@ -59,7 +59,7 @@ remote_git() {
 # refs/remotes/origin/main (written by the fetch) cannot be shadowed by a local branch or tag
 # named origin/main. Returns non-zero, after logging the failed step, on any failure.
 sync_checkout() {
-  local step out head_sha main_sha
+  local step out lines head_sha main_sha
   for step in \
     "fetch origin +refs/heads/main:refs/remotes/origin/main" \
     "checkout --force --detach refs/remotes/origin/main" \
@@ -73,11 +73,16 @@ sync_checkout() {
     log "ERROR: sync step failed: git rev-parse HEAD refs/remotes/origin/main (in $WIN_REPO_PATH)"
     return 1
   fi
-  # Only the last two lines: an SSH banner may precede git's output.
-  out="$(printf '%s\n' "$out" | tr -d '\r' | tail -n 2)"
-  head_sha="$(printf '%s\n' "$out" | head -n 1)"
+  # git prints one hash per ref, so require at least two lines and compare the last two (an
+  # SSH banner may precede git's output). A single line is never accepted as both hashes.
+  out="$(printf '%s\n' "$out" | tr -d '\r')"
+  lines="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+  head_sha="$(printf '%s\n' "$out" | tail -n 2 | head -n 1)"
   main_sha="$(printf '%s\n' "$out" | tail -n 1)"
-  if ! [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || [ "$head_sha" != "$main_sha" ]; then
+  if [ "$lines" -lt 2 ] \
+    || ! [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] \
+    || ! [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] \
+    || [ "$head_sha" != "$main_sha" ]; then
     log "ERROR: sync check failed: HEAD ($head_sha) is not origin/main ($main_sha) in $WIN_REPO_PATH"
     return 1
   fi
