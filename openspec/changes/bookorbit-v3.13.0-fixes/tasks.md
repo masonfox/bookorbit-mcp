@@ -46,7 +46,8 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 8. Version 0.4.0-fox.4
 
-- [ ] 8.1 Test first: `test/server-info.test.ts` expects `0.4.0-fox.4`. Then bump `package.json`, both root entries of `package-lock.json`, `src/version.ts`, the README banner and the runbook's `SERVER_VERSION` mention. Check that `grep -rn "0.4.0-fox.2"` outside history docs returns nothing.
+- [x] 8.1 Test first: `test/server-info.test.ts` expects `0.4.0-fox.4`. Then bump `package.json`, both root entries of `package-lock.json`, `src/version.ts`, the README banner and the runbook's `SERVER_VERSION` mention. Check that `grep -rn "0.4.0-fox.2"` outside history docs returns nothing.
+  - Done: `grep -rn "0.4.0-fox.2"` now matches only the historical v3.12 coverage review. The runbook's tracked-baseline example and "today" lines now say v3.13.0.
 
 ## 9. Verification
 

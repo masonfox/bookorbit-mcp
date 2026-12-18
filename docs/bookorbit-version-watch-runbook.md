@@ -127,9 +127,9 @@ Rejected alternatives and why:
 
 ```json
 {
-  "trackedVersion": "v3.12.0",
-  "trackedAt": "2026-12-05",
-  "trackedNote": "Matches docs/coverage-review-2026-12-v3.12.md's Outcome section ...",
+  "trackedVersion": "v3.13.0",
+  "trackedAt": "2026-12-18",
+  "trackedNote": "Matches docs/coverage-review-2026-12-v3.13.md's Outcome section ...",
   "lastCheckedAt": "2026-12-05T23:55:00.000Z",
   "lastCheckedVersion": "v3.12.0",
   "lastGapAuditTaskId": "t_4743bd93",
@@ -138,18 +138,18 @@ Rejected alternatives and why:
 ```
 
 `trackedVersion` is the version the MCP has actually been _evaluated_ against (matches
-`docs/coverage-review-2026-12-v3.12.md`'s Outcome section today: v3.12.0). It is NOT the same as
-the MCP's own `SERVER_VERSION` (`src/version.ts`, currently `0.4.0-fox.2`) — that's the MCP
+`docs/coverage-review-2026-12-v3.13.md`'s Outcome section today: v3.13.0). It is NOT the same as
+the MCP's own `SERVER_VERSION` (`src/version.ts`, currently `0.4.0-fox.4`) — that's the MCP
 package version, unrelated to which BookOrbit release it's been checked against. A gap-audit
 task is responsible for bumping `trackedVersion` once it lands its review, in the same commit
 as the new `docs/coverage-review-*.md` — never bump it any other way, or the tracking
 silently goes stale again.
 
 **Expected result for the checked-in baseline**: `origin/main`'s state file tracks
-`v3.12.0` (the v3.12 audit landed as `docs/coverage-review-2026-12-v3.12.md`). While
-`v3.12.0` is BookOrbit's latest release a run reports `gapAuditNeeded: false` and creates no
-audit task; once a newer release exists (v3.13.0 as of 2026-12-18) it reports
-`gapAuditNeeded: true` and opens one audit task for that version.
+`v3.13.0` (the v3.13 audit landed as `docs/coverage-review-2026-12-v3.13.md`). While
+`v3.13.0` is BookOrbit's latest release a run reports `gapAuditNeeded: false` and creates no
+audit task; once a newer release exists it reports `gapAuditNeeded: true` and opens one audit
+task for that version.
 
 **Safe detection-only check**: in a scratch copy of the repo (for example a throwaway
 `git worktree` at `origin/main`), run `npm ci` there first (a fresh worktree has no
@@ -201,8 +201,8 @@ out-of-band) applies to this task exactly as it would to any other.
 - `scripts/bookorbit-version-cron.sh` — cron entrypoint, runs on the Mac mini, SSHes out to
   sync the worktree to `origin/main` and run the detector.
 - `.bookorbit-version-watch.json` — tracked-baseline state. Seeded at `v3.10.0`/2026-11-27;
-  it now tracks `v3.12.0`, advanced by the v3.12 coverage review PR
-  (`docs/coverage-review-2026-12-v3.12.md`).
+  it now tracks `v3.13.0`, advanced by the v3.13 coverage review PR
+  (`docs/coverage-review-2026-12-v3.13.md`).
 - `test/version-watch.test.ts`, `test/version-watch-cron.test.ts` — offline tests.
 - `docs/bookorbit-version-watch-runbook.md` — this file.
 
@@ -231,10 +231,10 @@ this one). Ops needs only:
    `ERROR: sync check failed: ...` (HEAD is not `origin/main` afterwards) and exits non-zero.
 4. Run it once manually (`bash bookorbit-version-cron.sh`) before trusting the schedule, per
    `t_111c6c27`'s own acceptance criteria. Expect a `synced ... to origin/main (<sha>)` log
-   line, then a JSON line whose `trackedVersion` is `origin/main`'s (`v3.12.0` today). With
-   v3.13.0 released, it reports `"gapAuditNeeded": true` and creates (or, via the idempotency
-   key, finds) the `bookorbit-audit-v3.13.0` task; when nothing newer exists it creates no
-   task. Either way the worktree is left at `origin/main` with no new commits (only an
+   line, then a JSON line whose `trackedVersion` is `origin/main`'s (`v3.13.0` today). When
+   a newer release exists, it reports `"gapAuditNeeded": true` and creates (or, via the
+   idempotency key, finds) the `bookorbit-audit-<version>` task; when nothing newer exists it
+   creates no task. Either way the worktree is left at `origin/main` with no new commits (only an
    on-disk state-file edit). That verifies SSH, the sync and the detector.
 5. Suggested cadence: weekly, e.g. `Sun 09:00 America/New_York` — no BookOrbit-specific
    reason for a different day/time; pick whatever fits the Mac mini's existing job calendar.
