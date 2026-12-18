@@ -116,9 +116,12 @@ sync_checkout() {
   log "synced $WIN_REPO_PATH to origin/main ($main_sha)"
 }
 
-# The detector command line. Deliberately no --commit: routine runs must not commit.
+# The detector command line. Deliberately no --commit: routine runs must not commit. The
+# whole -Command is one double-quoted argument so cmd cannot split it; -LiteralPath treats
+# the path literally (no wildcards); -ErrorAction Stop makes a failed Set-Location end the
+# command with a non-zero exit before node runs.
 detector_command() {
-  printf "powershell -NoProfile -Command cd '%s'; node --import tsx scripts/check-bookorbit-version.mts" "$WIN_REPO_PATH"
+  printf 'powershell -NoProfile -Command "Set-Location -LiteralPath '\''%s'\'' -ErrorAction Stop; node --import tsx scripts/check-bookorbit-version.mts"' "$WIN_REPO_PATH"
 }
 
 json_field() {

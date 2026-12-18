@@ -306,8 +306,13 @@ test("the routine detector command never commits", async (t) => {
   const f = staleFixture(t);
   const cmd = sourced("detector_command", fixtureEnv(f));
   assert.equal(cmd.status, 0, cmd.stderr);
-  assert.match(cmd.stdout, /scripts\/check-bookorbit-version\.mts/);
-  assert.ok(cmd.stdout.includes(f.clone), cmd.stdout);
+  // One double-quoted -Command (cmd cannot split it), a literal path (no wildcards), and a
+  // failed Set-Location stops before node with a non-zero exit.
+  assert.equal(
+    cmd.stdout,
+    `powershell -NoProfile -Command "Set-Location -LiteralPath '${f.clone}' -ErrorAction Stop; ` +
+      `node --import tsx scripts/check-bookorbit-version.mts"`,
+  );
   assert.doesNotMatch(cmd.stdout, /--commit/);
 
   const sync = sourced(`${LOCAL_TRANSPORT}\nsync_checkout`, fixtureEnv(f));

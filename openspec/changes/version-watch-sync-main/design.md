@@ -4,7 +4,7 @@
 
 See proposal.md. Facts this design relies on:
 
-- The cron wrapper runs on the Mac mini and reaches the Windows PC with `ssh <alias> <command>`. The existing detector invocation (`powershell -NoProfile -Command cd '<path>'; node ...`) works today, so the remote default shell accepts a plain command line (it behaves like `cmd`: the `;` is passed through to PowerShell rather than split by the outer shell).
+- The cron wrapper runs on the Mac mini and reaches the Windows PC with `ssh <alias> <command>`. The existing detector invocation (`powershell -NoProfile -Command cd '<path>'; node ...`) works today, so the remote default shell accepts a plain command line (it behaves like `cmd`: the `;` is passed through to PowerShell rather than split by the outer shell). The wrapper now sends `powershell -NoProfile -Command "Set-Location -LiteralPath '<path>' -ErrorAction Stop; node ..."`: one double-quoted `-Command` that no outer shell splits, a literal path, and a failed `Set-Location` exits non-zero before `node` runs.
 - `ssh` exits with the remote command's exit status, so a failing `git` on the PC fails the local `ssh` call.
 - The dedicated worktree is used only by the cron. Nobody edits files there.
 - `scripts/check-bookorbit-version.mts` reads `.bookorbit-version-watch.json` next to itself (`REPO_ROOT` = the script's parent directory), so "the checkout the detector runs in" decides the baseline.
