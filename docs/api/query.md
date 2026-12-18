@@ -50,6 +50,18 @@ Checked against the v3.10.0 shared query types and rule validator. The MCP valid
 
 **`format` values** are the file formats `epub`, `kepub`, `pdf`, `cbz`, `cbr`, `cb7`, `mobi`, `azw3`, `azw`, `fb2`, `djvu`, `m4b`, `mp3`, `m4a`, `opus`, `ogg` and `flac`, plus two EPUB edition keys: `epub:readalong` (an EPUB with media overlays) and `epub:plain` (an EPUB without). The server ignores unknown values, so an unknown or miscased value silently matches nothing. The MCP rejects such values instead.
 
+## CAWPILE fields (v3.13.0)
+
+Checked against the v3.13.0 shared query types (`CAWPILE_RULE_FIELDS`, `CAWPILE_SORT_FIELDS`) and `checkCawpileValue` in the rule validator. The rules match the **requesting user's own** book-level CAWPILE rating.
+
+| Field                                                                                      | Operators                                                                   | Values                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cawpileKind`                                                                              | `eq`, `notEq`                                                               | `fiction` or `nonfiction`.                                                                                                                                   |
+| `cawpileScore`                                                                             | `eq`, `notEq`, `gt`, `gte`, `lt`, `lte`, `between`, `isEmpty`, `isNotEmpty` | A JSON number from 1 to 10 with at most one decimal place (`valueTo` too for `between`). Numeric strings are rejected. `isEmpty`/`isNotEmpty` take no value. |
+| `cawpileC`, `cawpileA`, `cawpileW`, `cawpileP`, `cawpileI`, `cawpileL`, `cawpileE` (slots) | `eq`, `notEq`, `gt`, `gte`, `lt`, `lte`, `between`, `isEmpty`, `isNotEmpty` | A whole JSON number from 1 to 10 (`valueTo` too for `between`).                                                                                              |
+
+Sort fields: `cawpileScore` and the seven slots. `cawpileKind` is not sortable. The MCP checks all of this before sending. `get_book`, `get_reading_history` items and `get_reading_attempts` items carry the rating itself as `cawpile: { variant, scores: { c, a, w, p, i, l, e }, score }` or `null`; book cards don't.
+
 The server also limits filter depth and deep offset windows. Consult [the request pipe](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/book/pipes/book-query.pipe.ts) and [rule validator](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/book/utils/group-rule.validator.ts) for bounds. [Shared query types](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/packages/types/src/query.ts) define field/operator compatibility; [query builder](https://raw.githubusercontent.com/bookorbit/bookorbit/v3.10.0/server/src/modules/book/book-query-builder.service.ts) establishes their execution semantics.
 
 ### `POST /api/v1/smart-scopes/{id}/books/query`

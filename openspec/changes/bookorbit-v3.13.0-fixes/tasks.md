@@ -34,8 +34,8 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 6. CAWPILE reads and series sort (G1)
 
-- [ ] 6.1 Tests first: in `test/query-schema.test.ts`, add the valid and invalid CAWPILE rules and sorts from the `cawpile-reads` spec. Add `test/cawpile-reads.test.ts`: `get_book` and `get_reading_history` keep `cawpile` (object, `null`, absent), and `get_reading_attempts` passes it through. In `test/tools.test.ts`, check that `get_series_books` forwards `sort: "publishedDate"`.
-- [ ] 6.2 Implement: add the CAWPILE fields to `ruleOperators` and `sortFields`, add the value-check `superRefine` branch, update the `query_books` field documentation (`docs/api/` query page and tool description), add the `cawpile` spread in `get_book` and `shapeRead`, and `cawpile?` on the types. Add `publishedDate` in `tool-inputs.ts` and in the client's `sort` union.
+- [x] 6.1 Tests first: in `test/query-schema.test.ts`, add the valid and invalid CAWPILE rules and sorts from the `cawpile-reads` spec. Add `test/cawpile-reads.test.ts`: `get_book` and `get_reading_history` keep `cawpile` (object, `null`, absent), and `get_reading_attempts` passes it through. In `test/tools.test.ts`, check that `get_series_books` forwards `sort: "publishedDate"`.
+- [x] 6.2 Implement: add the CAWPILE fields to `ruleOperators` and `sortFields`, add the value-check `superRefine` branch, update the `query_books` field documentation (`docs/api/` query page and tool description), add the `cawpile` spread in `get_book` and `shapeRead`, and `cawpile?` on the types. Add `publishedDate` in `tool-inputs.ts` and in the client's `sort` union.
 
 ## 7. Coverage review and version watch (D2)
 

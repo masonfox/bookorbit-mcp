@@ -140,6 +140,9 @@ export function registerTools(
           // ---- fork: BookOrbit v3.11 ----
           ratingExact: exactRating(b),
           // ---- end fork: BookOrbit v3.11 ----
+          // ---- fork: BookOrbit v3.13 ----
+          ...("cawpile" in b && { cawpile: b.cawpile ?? null }),
+          // ---- end fork: BookOrbit v3.13 ----
           personalNote: b.personalNote,
           pageCount: b.pageCount,
           isbn10: b.isbn10,

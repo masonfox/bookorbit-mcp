@@ -7,6 +7,9 @@ import { READ_ONLY_ANNOTATIONS, guard, ok } from "./tool-utils.js";
 // ---- fork: BookOrbit v3.11 ----
 import { exactRating } from "./tool-utils.js";
 // ---- end fork: BookOrbit v3.11 ----
+// ---- fork: BookOrbit v3.13 ----
+import type { CawpileRating } from "./types.js";
+// ---- end fork: BookOrbit v3.13 ----
 
 const periodShape = {
   year: z
@@ -49,6 +52,9 @@ function shapeRead(r: ReadingHistoryItem) {
     // ---- fork: BookOrbit v3.11 ----
     ratingExact: exactRating(r),
     // ---- end fork: BookOrbit v3.11 ----
+    // ---- fork: BookOrbit v3.13 ----
+    ...("cawpile" in r && { cawpile: (r.cawpile ?? null) as CawpileRating | null }),
+    // ---- end fork: BookOrbit v3.13 ----
     highlightCount: r.highlightCount ?? 0,
     journalCount: r.journalCount ?? 0,
     removedAt: r.removedAt ?? null,

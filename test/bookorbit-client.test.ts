@@ -366,6 +366,21 @@ test("getUserStatistic refuses before sending", async () => {
   assert.deepEqual(calls, []);
 });
 
+test("getSeriesBooks sends sort=publishedDate", async () => {
+  const { fetch, calls } = mockFetch(() =>
+    json({ items: [], total: 0, page: 0, size: 25 }),
+  );
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
+  await client.getSeriesBooks(5, { sort: "publishedDate" });
+  const url = new URL(calls.at(-1)!.replace(/^GET /, ""));
+  assert.equal(url.pathname, "/api/v1/series/5/books");
+  assert.equal(url.searchParams.get("sort"), "publishedDate");
+});
+
 test("reading summary stays on /user-statistics/summary", async () => {
   const { fetch, calls } = mockFetch(() => json({ trackedBooks: 1 }));
   const client = new BookOrbitClient({

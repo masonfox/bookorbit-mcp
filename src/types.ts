@@ -25,6 +25,17 @@ export interface BookFile {
   durationSeconds: number | null;
 }
 
+// ---- fork: BookOrbit v3.13 ----
+/** BookOrbit v3.13.0 `CawpileRating`: the user's CAWPILE rating of a book or a read. */
+export interface CawpileRating {
+  variant: "fiction" | "nonfiction";
+  /** Seven slots, each a whole number from 1 to 10. */
+  scores: { c: number; a: number; w: number; p: number; i: number; l: number; e: number };
+  /** 1 to 10, at most one decimal place. */
+  score: number;
+}
+// ---- end fork: BookOrbit v3.13 ----
+
 /** Full book detail (GET /books/{id}) — only the fields we use are typed. */
 export interface BookDetail {
   id: number;
@@ -40,6 +51,10 @@ export interface BookDetail {
   /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
   ratingExact?: number | null;
   // ---- end fork: BookOrbit v3.11 ----
+  // ---- fork: BookOrbit v3.13 ----
+  /** v3.13+: the user's CAWPILE rating, or null when none. */
+  cawpile?: CawpileRating | null;
+  // ---- end fork: BookOrbit v3.13 ----
   personalNote?: string | null;
   personalNoteUpdatedAt?: string | null;
   pageCount?: number | null;
@@ -640,6 +655,10 @@ export interface ReadingAttemptsPage {
     /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
     ratingExact?: number | null;
     // ---- end fork: BookOrbit v3.11 ----
+    // ---- fork: BookOrbit v3.13 ----
+    /** v3.13+: this read's CAWPILE rating, or null when none. */
+    cawpile?: CawpileRating | null;
+    // ---- end fork: BookOrbit v3.13 ----
     totalSessions: number;
     totalSeconds: number;
     createdAt: string;

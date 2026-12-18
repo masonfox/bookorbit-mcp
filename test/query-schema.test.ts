@@ -213,3 +213,78 @@ test("collapseLinked is an optional boolean query flag", () => {
   );
   assert.equal(queryBooksInputSchema.safeParse({ collapseLinked: "yes" }).success, false);
 });
+
+const cawpileRule = (
+  field: string,
+  operator: string,
+  value?: unknown,
+  valueTo?: unknown,
+) => ({
+  type: "rule",
+  field,
+  operator,
+  ...(value !== undefined && { value }),
+  ...(valueTo !== undefined && { valueTo }),
+});
+const withRules = (...rules: unknown[]) => ({
+  filter: { type: "group", join: "AND", rules },
+});
+
+test("accepts CAWPILE rules", () => {
+  const rules = [
+    cawpileRule("cawpileScore", "gte", 7.5),
+    cawpileRule("cawpileKind", "eq", "fiction"),
+    cawpileRule("cawpileKind", "notEq", "nonfiction"),
+    cawpileRule("cawpileC", "between", 6, 9),
+    cawpileRule("cawpileE", "isEmpty"),
+    cawpileRule("cawpileScore", "isNotEmpty"),
+    cawpileRule("cawpileScore", "between", 1, 10),
+    cawpileRule("cawpileA", "lt", 10),
+  ];
+  const parsed = queryBooksInputSchema.parse(withRules(...rules));
+  assert.deepEqual(parsed.filter?.rules, rules);
+});
+
+test("rejects invalid CAWPILE rules", () => {
+  const invalid = [
+    cawpileRule("cawpileKind", "gt", "fiction"),
+    cawpileRule("cawpileC", "eq", 7.5),
+    cawpileRule("cawpileScore", "eq", 11),
+    cawpileRule("cawpileScore", "eq", 0),
+    cawpileRule("cawpileScore", "eq", 7.25),
+    cawpileRule("cawpileKind", "eq", "poetry"),
+    cawpileRule("cawpileScore", "eq", "7"),
+    cawpileRule("cawpileC", "between", 6, 9.5),
+    cawpileRule("cawpileC", "between", 6),
+    cawpileRule("cawpileW", "contains", 5),
+    cawpileRule("cawpileX", "eq", 5),
+  ];
+  for (const r of invalid) {
+    assert.equal(
+      queryBooksInputSchema.safeParse(withRules(r)).success,
+      false,
+      JSON.stringify(r),
+    );
+  }
+});
+
+test("accepts CAWPILE sorts but not cawpileKind", () => {
+  for (const field of [
+    "cawpileScore",
+    "cawpileC",
+    "cawpileA",
+    "cawpileW",
+    "cawpileP",
+    "cawpileI",
+    "cawpileL",
+    "cawpileE",
+  ]) {
+    const parsed = queryBooksInputSchema.parse({ sort: [{ field, dir: "desc" }] });
+    assert.deepEqual(parsed.sort, [{ field, dir: "desc" }]);
+  }
+  assert.equal(
+    queryBooksInputSchema.safeParse({ sort: [{ field: "cawpileKind", dir: "asc" }] })
+      .success,
+    false,
+  );
+});

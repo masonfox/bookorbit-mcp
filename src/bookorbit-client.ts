@@ -101,7 +101,7 @@ export interface SeriesOpts extends PageOpts {
   author?: string;
 }
 export interface SeriesBooksOpts extends PageOpts {
-  sort?: "seriesIndex" | "title" | "addedAt";
+  sort?: "seriesIndex" | "title" | "addedAt" | "publishedDate";
   order?: "asc" | "desc";
   libraryId?: number;
   collapseLinked?: boolean;

@@ -30,6 +30,8 @@ type Handler = (args: Record<string, unknown>) => Promise<{
 
 /** Statistics client calls made by the stub, to prove refusals send nothing. */
 const statisticCalls: string[] = [];
+/** The options of the stub's last getSeriesBooks call. */
+let lastSeriesBooksOpts: unknown = null;
 
 /** Minimal fake McpServer capturing registered tool handlers. */
 function fakeServer() {
@@ -247,6 +249,7 @@ function stubClient() {
       };
     },
     async getSeriesBooks(_seriesId: number, opts?: { page?: number; size?: number }) {
+      lastSeriesBooksOpts = opts ?? null;
       return {
         items: [sampleBookItem()],
         total: 1,
@@ -609,6 +612,13 @@ test("list_series passes pagination through and trims items", async () => {
   assert.equal(s.seriesId, 387);
   assert.equal(s.bookCount, 3);
   assert.ok(!("coverBookIds" in s));
+});
+
+test("get_series_books sorts by publishedDate", async () => {
+  const { call } = await setup();
+  await call("get_series_books", { seriesId: 5, sort: "publishedDate" });
+  assert.equal((lastSeriesBooksOpts as { sort?: string }).sort, "publishedDate");
+  await assert.rejects(call("get_series_books", { seriesId: 5, sort: "rating" }));
 });
 
 test("get_series_books shapes rich items and flags EPUB", async () => {
