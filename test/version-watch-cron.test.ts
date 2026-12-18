@@ -1,4 +1,4 @@
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -22,14 +22,8 @@ import { sanitizedGitEnv } from "./git-env.js";
 
 const STATE = ".bookorbit-version-watch.json";
 const fwd = (p: string) => p.replace(/\\/g, "/");
-const WRAPPER = fwd(
-  join(
-    dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "scripts",
-    "bookorbit-version-cron.sh",
-  ),
-);
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const WRAPPER = fwd(join(REPO_ROOT, "scripts", "bookorbit-version-cron.sh"));
 
 // On Windows, `bash` on PATH can be WSL's launcher; prefer Git for Windows' bash.
 function resolveBash(): string {
@@ -93,6 +87,42 @@ function commitState(dir: string, trackedVersion: string, message: string): stri
   return git(dir, "rev-parse", "HEAD");
 }
 
+// The fixture clone is passed to the wrapper as BOOKORBIT_WIN_REPO_PATH, so its resolved
+// path must satisfy the wrapper's allowlist. The host temp dir may not (e.g. an `@` in it),
+// so fall back to an ignored repo-local dir.
+const SAFE_TARGET_PATH = /^[A-Za-z0-9 _./:-]+$/;
+function fixtureBase(): string | undefined {
+  for (const candidate of [
+    tmpdir(),
+    join(REPO_ROOT, "node_modules", ".cache", "version-watch-cron-test"),
+  ]) {
+    try {
+      mkdirSync(candidate, { recursive: true });
+      const resolved = fwd(realpathSync.native(candidate));
+      if (SAFE_TARGET_PATH.test(resolved)) return resolved;
+    } catch {
+      // Not creatable or resolvable: try the next candidate.
+    }
+  }
+  return undefined;
+}
+const FIXTURE_BASE = fixtureBase();
+const NO_FIXTURE_BASE =
+  "no writable fixture dir whose path matches the wrapper's allowlist " +
+  "(letters, digits, spaces and _ . / : -); neither the temp dir nor " +
+  "node_modules/.cache/version-watch-cron-test qualifies";
+
+/** A test that needs `staleFixture`; skipped with a reason when no safe fixture dir exists. */
+function fixtureTest(name: string, fn: (t: TestContext) => void | Promise<void>) {
+  test(name, (t) => {
+    if (!FIXTURE_BASE) {
+      t.skip(NO_FIXTURE_BASE);
+      return;
+    }
+    return fn(t);
+  });
+}
+
 interface Fixture {
   root: string;
   origin: string;
@@ -112,10 +142,11 @@ interface Fixture {
  * point at the stale commit, so an unqualified `origin/main` would resolve to it.
  */
 function staleFixture(t: { after: (fn: () => void) => void }): Fixture {
+  if (!FIXTURE_BASE) throw new Error(NO_FIXTURE_BASE);
   // The long path: the wrapper rejects 8.3 short names such as `USERNA~1` (`~` is not an
   // allowed path character).
   const root = fwd(
-    realpathSync.native(mkdtempSync(join(tmpdir(), "version-watch-cron-"))),
+    realpathSync.native(mkdtempSync(join(FIXTURE_BASE, "version-watch-cron-"))),
   );
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const origin = `${root}/origin.git`;
@@ -189,7 +220,7 @@ function fixtureEnv(f: Fixture): NodeJS.ProcessEnv {
 const trackedVersion = (dir: string) =>
   JSON.parse(readFileSync(join(dir, STATE), "utf8")).trackedVersion;
 
-test("sync brings a stale checkout to origin/main's baseline", (t) => {
+fixtureTest("sync brings a stale checkout to origin/main's baseline", (t) => {
   const f = staleFixture(t);
   assert.equal(trackedVersion(f.clone), "v3.10.0");
 
@@ -213,7 +244,7 @@ test("sync brings a stale checkout to origin/main's baseline", (t) => {
   );
 });
 
-test("a failed fetch fails the sync loudly and leaves the checkout alone", (t) => {
+fixtureTest("a failed fetch fails the sync loudly and leaves the checkout alone", (t) => {
   const f = staleFixture(t);
   git(f.clone, "remote", "set-url", "origin", `${f.root}/missing.git`);
 
@@ -224,7 +255,7 @@ test("a failed fetch fails the sync loudly and leaves the checkout alone", (t) =
   assert.equal(git(f.clone, "rev-parse", "HEAD"), f.staleSha);
 });
 
-test("a target without its own .git never syncs an enclosing repo", (t) => {
+fixtureTest("a target without its own .git never syncs an enclosing repo", (t) => {
   const f = staleFixture(t);
   const sub = `${f.clone}/not-a-repo`;
   mkdirSync(sub);
@@ -240,7 +271,7 @@ test("a target without its own .git never syncs an enclosing repo", (t) => {
   assert.equal(git(f.clone, "rev-parse", "refs/remotes/origin/main"), trackingBefore);
 });
 
-test("sync works in a linked worktree (.git is a file)", (t) => {
+fixtureTest("sync works in a linked worktree (.git is a file)", (t) => {
   const f = staleFixture(t);
   const linked = `${f.root}/linked worktree`;
   git(f.clone, "worktree", "add", "-q", "--detach", linked, f.staleSha);
@@ -254,7 +285,7 @@ test("sync works in a linked worktree (.git is a file)", (t) => {
   assert.equal(trackedVersion(linked), "v3.12.0");
 });
 
-test("main stops before the detector when the sync fails", (t) => {
+fixtureTest("main stops before the detector when the sync fails", (t) => {
   const f = staleFixture(t);
   const calls = `${f.root}/calls.txt`;
   const hermes = `${f.root}/hermes`;
@@ -277,7 +308,7 @@ for (const [name, revParse] of [
   ["a single hash", (f: Fixture) => `${f.mainSha}\n`],
   ["two different hashes", (f: Fixture) => `${f.staleSha}\n${f.mainSha}\n`],
 ] as const) {
-  test(`a HEAD check returning ${name} fails the sync`, (t) => {
+  fixtureTest(`a HEAD check returning ${name} fails the sync`, (t) => {
     const f = staleFixture(t);
     const calls = `${f.root}/calls.txt`;
     const hermes = `${f.root}/hermes`;
@@ -302,7 +333,7 @@ main`,
   });
 }
 
-test("the routine detector command never commits", async (t) => {
+fixtureTest("the routine detector command never commits", async (t) => {
   const f = staleFixture(t);
   const cmd = sourced("detector_command", fixtureEnv(f));
   assert.equal(cmd.status, 0, cmd.stderr);
@@ -371,7 +402,7 @@ function mainWithDetectorOutput(f: Fixture, json: object) {
   return { r, hermesCalls };
 }
 
-test("a gapAuditNeeded result creates one idempotent task", (t) => {
+fixtureTest("a gapAuditNeeded result creates one idempotent task", (t) => {
   const f = staleFixture(t);
   const { r, hermesCalls } = mainWithDetectorOutput(f, {
     gapAuditNeeded: true,
@@ -397,7 +428,7 @@ test("a gapAuditNeeded result creates one idempotent task", (t) => {
   );
 });
 
-test("no task without a gap", (t) => {
+fixtureTest("no task without a gap", (t) => {
   const f = staleFixture(t);
   const { r, hermesCalls } = mainWithDetectorOutput(f, {
     gapAuditNeeded: false,
@@ -423,7 +454,7 @@ for (const [name, override] of [
   ["a quote in the path", { BOOKORBIT_WIN_REPO_PATH: "C:/x/it's" }],
   ["an ssh option as the alias", { BOOKORBIT_SSH_ALIAS: "-oProxyCommand=x" }],
 ] as const) {
-  test(`${name} is rejected before anything is sent`, (t) => {
+  fixtureTest(`${name} is rejected before anything is sent`, (t) => {
     const f = staleFixture(t);
     const calls = `${f.root}/calls.txt`;
     const hermes = `${f.root}/hermes`;
@@ -446,7 +477,7 @@ for (const [name, override] of [
   ["path", { BOOKORBIT_WIN_REPO_PATH: "C:/bad\nFAKE synced" }],
   ["alias", { BOOKORBIT_SSH_ALIAS: "pc\nFAKE synced" }],
 ] as const) {
-  test(`a rejected ${name} is not echoed, so it cannot forge log lines`, (t) => {
+  fixtureTest(`a rejected ${name} is not echoed, so it cannot forge log lines`, (t) => {
     const f = staleFixture(t);
     const calls = `${f.root}/calls.txt`;
     const record = `remote_exec() { printf '%s\\n' "$1" >> "${calls}"; }`;

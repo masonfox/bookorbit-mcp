@@ -28,3 +28,4 @@
 ## 6. Review fixes
 
 - [x] 6.1 Apply the multi-review findings, one commit each with its regression test: F (runbook names both `sync step failed` and `sync check failed`), B (`refs/remotes/origin/main` in checkout/reset/rev-parse), A (HEAD check needs two 40-hex lines that match), E (`--git-dir=.git --work-tree=.` so git never acts on an enclosing repo), D (`validate_target` allowlists the path and alias before any `ssh` call), C (`Set-Location -LiteralPath ... -ErrorAction Stop` in one double-quoted `-Command`), G (the main-flow test checks the exact detector command sent). `test/version-watch-cron.test.ts` now has 18 tests (was 8).
+- [x] 6.2 Round-2 review fixes: security-1 (`validate_target` no longer echoes the rejected path or alias, so a newline cannot forge log lines), tests-1 (fixtures use the first of the temp dir or `node_modules/.cache/version-watch-cron-test` whose resolved path passes the allowlist, and skip with a reason if neither does).
