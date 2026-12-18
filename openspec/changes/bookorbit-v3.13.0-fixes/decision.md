@@ -94,3 +94,17 @@ The audit's diagnosis holds against the v3.13.0 source. The three statistics too
 | AC18 | `test/tools.test.ts` → "statistics descriptions name no removed kinds or params" (iterates the 17 + 15 removed kinds and `days`/`goalBooks`/`granularity`); manual review of the two docs pages.                                                                                                                                                 |
 | AC19 | `test/admin-gating.test.ts` (unchanged; passes with 92/121).                                                                                                                                                                                                                                                                                     |
 | AC20 | Local run of the five checks recorded in tasks.md 9.1; live checks (task 9.2) recorded in the final report, separately from offline results.                                                                                                                                                                                                     |
+
+## Coordinator (dev) verdict
+
+**Proceed.** Reviewed revision `00b57c2` (proposal commit) against the original ask. The scope matches: B1-B3 statistics remap, CAWPILE **read** fields only, generator fix plus catalog refresh, version bump, and the version-watch advance after the coverage doc. Non-goals are respected (no CAWPILE write tools, no magazine writes).
+
+- The `0.4.0-fox.4` deviation is **APPROVED** (tag `v0.4.0-fox.3` already exists).
+- Including the `publishedDate` series sort is **APPROVED** (one-line enum change, confirmed against `SERIES_BOOK_SORTS`).
+- `get_library_stats` returning the overview body unchanged is **APPROVED**.
+- Removing the old kinds without aliases is **APPROVED**.
+
+Conditions:
+
+1. The live-server checks (task 9.2) stay post-merge/post-deploy. The PR body must say they are **not done yet**.
+2. Do not widen scope: no CAWPILE write tools, no magazine/`issue-dates` writes, no lens/`POST /statistics/books/*` tool.
