@@ -22,8 +22,9 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 4. Library statistics (B1, B2)
 
-- [ ] 4.1 Tests first: add `test/statistics-params.test.ts` (exact `LIBRARY_STAT_KINDS`). In `test/bookorbit-client.test.ts`, add `getLibraryStatistic("library-formats", { libraryIds: [1, 2] })` → exact URL; `getStatisticsSummary` → `/statistics/library-overview`; `libraryIds` on the overview. In `test/tools.test.ts`, add: `top-authors` rejected, `get_library_stats` with `libraryIds`, and descriptions free of removed kind names.
-- [ ] 4.2 Implement: `LIBRARY_STAT_KINDS` (16), remove `granularity`/`range` and the library parameter table, add the `LibraryStatsOverview` type, `getLibraryOverview(libraryIds?)` on `/statistics/library-overview`, `get_library_stats` with `libraryIds`, positive-int `libraryIds`, new descriptions. Leave `getLibraryStats(libraryId)` (`/libraries/:id/stats`) unchanged.
+- [x] 4.1 Tests first: add `test/statistics-params.test.ts` (exact `LIBRARY_STAT_KINDS`). In `test/bookorbit-client.test.ts`, add `getLibraryStatistic("library-formats", { libraryIds: [1, 2] })` → exact URL; `getStatisticsSummary` → `/statistics/library-overview`; `libraryIds` on the overview. In `test/tools.test.ts`, add: `top-authors` rejected, `get_library_stats` with `libraryIds`, and descriptions free of removed kind names.
+- [x] 4.2 Implement: `LIBRARY_STAT_KINDS` (16), remove `granularity`/`range` and the library parameter table, add the `LibraryStatsOverview` type, `getLibraryOverview(libraryIds?)` on `/statistics/library-overview`, `get_library_stats` with `libraryIds`, positive-int `libraryIds`, new descriptions. Leave `getLibraryStats(libraryId)` (`/libraries/:id/stats`) unchanged.
+  - Done. Note: The per-library `GET /libraries/:id/stats` backs `list_libraries` (not `get_library`); it is unchanged and covered by the existing `list_libraries` tool test plus a new client test.
 
 ## 5. Reading statistics (B3)
 

@@ -1,23 +1,29 @@
-import { USER_STAT_KINDS, type LibraryStatKind, type UserStatKind } from "./types.js";
+import { z } from "zod";
+import { USER_STAT_KINDS, type UserStatKind } from "./types.js";
 
 /**
- * Which optional query parameters each statistics chart route accepts. BookOrbit
+ * Which optional query parameters each statistics route accepts. BookOrbit
  * validates queries with `forbidNonWhitelisted`, so a parameter the route's DTO
  * doesn't declare is rejected with 400 rather than ignored. `libraryIds` is
- * accepted by every kind and isn't listed. Both the client and the tools check
- * against these tables so they can't drift.
+ * accepted by every kind and isn't listed. Every `/statistics/{kind}` route takes
+ * `StatisticsFilterQueryDto` (`libraryIds` only), so the library kinds have no table.
+ * Both the client and the tools check against these tables so they can't drift.
  */
 
-/** Extra `/statistics/{kind}` parameters (`BooksOverTimeQueryDto`); every other kind uses `StatisticsFilterQueryDto`. */
-export type LibraryStatParam = "granularity" | "range";
-
-export const LIBRARY_STAT_PARAM_KINDS: Record<
-  LibraryStatParam,
-  readonly LibraryStatKind[]
-> = {
-  granularity: ["books-added-over-time"],
-  range: ["books-added-over-time"],
-};
+/**
+ * The `libraryIds` filter shared by every statistics tool: repeated `libraryIds=<id>` keys.
+ * Library ids are serial, so only positive integers are accepted.
+ */
+export function libraryIdsSchema() {
+  return z
+    .array(z.number().int().positive())
+    .optional()
+    .describe(
+      "Restrict to these library ids. When omitted, BookOrbit counts every library the user " +
+        "can see except those they hide from Statistics; an explicit id still counts a " +
+        "hidden library.",
+    );
+}
 
 /** Extra `/user-statistics/{kind}` parameters. */
 export type UserStatParam = "days" | "comparePrevious" | "year" | "week" | "goalBooks";
@@ -62,14 +68,6 @@ function firstUnsupported<P extends string, K extends string>(
     }
   }
   return null;
-}
-
-/** A refusal message when `supplied` holds a parameter this library kind rejects, else null. */
-export function unsupportedLibraryStatParam(
-  kind: LibraryStatKind,
-  supplied: Partial<Record<LibraryStatParam, unknown>>,
-): string | null {
-  return firstUnsupported(kind, LIBRARY_STAT_PARAM_KINDS, [], supplied);
 }
 
 /** A refusal message when `supplied` holds a parameter this reading kind rejects, else null. */

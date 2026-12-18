@@ -34,10 +34,7 @@ import {
   sessionInputShape,
 } from "./tool-inputs.js";
 import { smartScopeBooksInputShape } from "./query-schema.js";
-import {
-  unsupportedLibraryStatParam,
-  unsupportedUserStatParam,
-} from "./statistics-params.js";
+import { libraryIdsSchema, unsupportedUserStatParam } from "./statistics-params.js";
 import type { BookService } from "./book-service.js";
 import {
   BOOK_SHELF_TYPES,
@@ -829,13 +826,19 @@ export function registerTools(
 
       title: "Get library statistics",
       description:
-        "Get library-wide totals: number of books, authors, series, publishers, genres, " +
-        "languages, total storage, the publication-year range, and books added this year.",
-      inputSchema: {},
+        "Get library-wide totals, BookOrbit's Library Stats overview " +
+        "(GET /statistics/library-overview): books, addedThisYear, storageBytes, authors, " +
+        "series, publishers, medianScore (0-100 metadata score, null when none) and " +
+        "lowScoreCount, plus the libraryIds it covered. For genre, language and " +
+        "publication-year breakdowns use get_library_statistic with library-genres, " +
+        "library-languages or library-published.",
+      inputSchema: {
+        libraryIds: libraryIdsSchema(),
+      },
     },
-    async () =>
+    async ({ libraryIds }) =>
       guard(async () => {
-        return ok(await client.getStatisticsSummary());
+        return ok(await client.getLibraryOverview(libraryIds));
       }),
   );
 
@@ -863,50 +866,27 @@ export function registerTools(
 
       title: "Get a library statistic",
       description:
-        "Get one pre-aggregated, library-wide statistics chart (not the user's personal " +
-        "reading — use get_reading_statistic for that; for headline totals use " +
-        "get_library_stats). Pick a 'kind':\n" +
-        "- Distributions: format-distribution, genre-distribution, language-distribution, " +
-        "publication-decade, page-count-distribution, storage-by-format.\n" +
-        "- Top-N & rankings: top-authors, top-series, largest-books.\n" +
-        "- Timelines: books-added-over-time, publication-year-timeline, format-share-over-time.\n" +
-        "- Relationships: genre-cooccurrence, acquisition-lag-scatter.\n" +
-        "- Metadata health: metadata-completeness, library-metadata-completeness, " +
-        "metadata-score-distribution, metadata-freshness-gauge, library-integrity-gauge.\n" +
-        "Optionally restrict to one or more libraryIds (every kind). 'granularity' and 'range' " +
-        "are accepted only by books-added-over-time; supplying either with another kind is " +
-        "refused before sending (BookOrbit rejects it with 400).",
+        "Get one pre-aggregated, library-wide statistics card (BookOrbit's Library Stats; " +
+        "not the user's personal reading, use get_reading_statistic for that; for headline " +
+        "totals use get_library_stats). Pick a 'kind':\n" +
+        "- Overview and health: library-overview (headline totals), library-health (metadata " +
+        "score grades, freshness, missing fields, missing files), metadata-score-distribution.\n" +
+        "- Files: library-formats (books per format), library-storage (bytes per format, " +
+        "biggest books), library-length (page and listening-length bins).\n" +
+        "- Content: library-genres, genre-distribution, library-languages, library-series, " +
+        "library-published (books per publication year), library-narrators.\n" +
+        "- People: library-authors (top authors), library-publishers (top publishers).\n" +
+        "- Activity: library-read (the user's finished/reading/paused/not-started counts), " +
+        "library-growth (books added per month by format).\n" +
+        "Every kind accepts only libraryIds; each answer names the libraries it covered.",
       inputSchema: {
         kind: z.enum(LIBRARY_STAT_KINDS).describe("Which library statistic to fetch."),
-        libraryIds: z
-          .array(z.number().int())
-          .optional()
-          .describe(
-            "Restrict the aggregation to these library ids (default: all visible).",
-          ),
-        granularity: z
-          .enum(["monthly", "yearly"])
-          .optional()
-          .describe(
-            "Only for books-added-over-time (refused otherwise). Default monthly.",
-          ),
-        range: z
-          .enum(["last-year", "last-5-years", "all-time"])
-          .optional()
-          .describe(
-            "Only for books-added-over-time (refused otherwise). Default all-time.",
-          ),
+        libraryIds: libraryIdsSchema(),
       },
     },
-    async ({ kind, libraryIds, granularity, range }) =>
+    async ({ kind, libraryIds }) =>
       guard(async () => {
-        const refusal = unsupportedLibraryStatParam(kind, { granularity, range });
-        if (refusal) return fail(`${refusal}\nNo request was sent.`);
-        const data = await client.getLibraryStatistic(kind, {
-          libraryIds,
-          granularity,
-          range,
-        });
+        const data = await client.getLibraryStatistic(kind, { libraryIds });
         return ok({ kind, data });
       }),
   );

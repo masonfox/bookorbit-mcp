@@ -363,18 +363,18 @@ function stubClient() {
         },
       };
     },
-    async getStatisticsSummary() {
+    async getLibraryOverview(libraryIds?: number[]) {
+      statisticCalls.push(`overview:${JSON.stringify(libraryIds ?? null)}`);
       return {
-        totalBooks: 170,
-        totalAuthors: 48,
-        totalSeries: 34,
-        totalPublishers: 12,
-        totalStorageBytes: 297535871,
-        totalGenres: 20,
-        totalLanguages: 3,
-        publicationYearMin: 1855,
-        publicationYearMax: 2024,
-        booksAddedThisYear: 170,
+        libraryIds: libraryIds ?? [1],
+        books: 170,
+        addedThisYear: 12,
+        storageBytes: 297535871,
+        authors: 48,
+        series: 34,
+        publishers: 12,
+        medianScore: 81,
+        lowScoreCount: 4,
       };
     },
     async getUserStatisticsSummary() {
@@ -695,8 +695,17 @@ test("get_reading_sessions surfaces stats and pagination", async () => {
 test("get_library_stats and get_reading_stats pass summaries through", async () => {
   const { call } = await setup();
   const lib = await call("get_library_stats", {});
-  assert.equal(lib.data.totalBooks, 170);
-  assert.equal(lib.data.totalAuthors, 48);
+  assert.deepEqual(lib.data, {
+    libraryIds: [1],
+    books: 170,
+    addedThisYear: 12,
+    storageBytes: 297535871,
+    authors: 48,
+    series: 34,
+    publishers: 12,
+    medianScore: 81,
+    lowScoreCount: 4,
+  });
 
   const reading = await call("get_reading_stats", {});
   assert.equal(reading.data.completedBooks, 1);
@@ -713,50 +722,58 @@ test("suggest_metadata forwards kind + q and passes matches through", async () =
   assert.equal(data.matches.sample[0].name, "Author Name");
 });
 
-test("get_library_statistic forwards kind + libraryIds and wraps the passthrough", async () => {
+test("get_library_stats returns the overview and forwards libraryIds", async () => {
   const { call } = await setup();
-  const { data } = await call("get_library_statistic", {
-    kind: "top-authors",
-    libraryIds: [1, 2],
-  });
-  assert.equal(data.kind, "top-authors");
-  assert.equal(data.data.echoedKind, "top-authors");
-  assert.deepEqual(data.data.echoedOpts.libraryIds, [1, 2]);
+  statisticCalls.length = 0;
+  const { data } = await call("get_library_stats", { libraryIds: [3] });
+  assert.deepEqual(data.libraryIds, [3]);
+  assert.equal(data.books, 170);
+  assert.deepEqual(statisticCalls, ["overview:[3]"]);
 });
 
-test("get_library_statistic sends granularity/range for books-added-over-time", async () => {
+test("get_library_statistic fetches a v3.13 card", async () => {
   const { call } = await setup();
   const { data } = await call("get_library_statistic", {
-    kind: "books-added-over-time",
+    kind: "library-authors",
+    libraryIds: [1, 2],
+  });
+  assert.equal(data.kind, "library-authors");
+  assert.equal(data.data.echoedKind, "library-authors");
+  assert.deepEqual(data.data.echoedOpts, { libraryIds: [1, 2] });
+});
+
+test("get_library_statistic rejects removed kinds without sending", async () => {
+  const { call } = await setup();
+  statisticCalls.length = 0;
+  for (const kind of ["top-authors", "books-added-over-time", "format-distribution"]) {
+    await assert.rejects(
+      call("get_library_statistic", { kind }),
+      /Invalid (enum value|option)/,
+    );
+  }
+  assert.deepEqual(statisticCalls, []);
+});
+
+test("library statistics never send granularity or range", async () => {
+  const { call } = await setup();
+  const { data } = await call("get_library_statistic", {
+    kind: "genre-distribution",
     granularity: "yearly",
     range: "all-time",
   });
-  assert.equal(data.data.echoedOpts.granularity, "yearly");
-  assert.equal(data.data.echoedOpts.range, "all-time");
+  // Unknown keys are stripped by the schema; only libraryIds (absent here) is forwarded.
+  assert.deepEqual(data.data.echoedOpts, {});
 });
 
-test("get_library_statistic refuses range/granularity on other kinds before sending", async () => {
+test("libraryIds must be positive", async () => {
   const { call } = await setup();
   statisticCalls.length = 0;
-  const { res } = await call("get_library_statistic", {
-    kind: "top-authors",
-    range: "last-year",
-  });
-  assert.equal(res.isError, true);
-  const text = res.content[0]!.text!;
-  assert.match(text, /'range' applies only to books-added-over-time, not top-authors/);
-  assert.match(text, /No request was sent/);
-  assert.deepEqual(statisticCalls, []);
-
-  const g = await call("get_library_statistic", {
-    kind: "genre-distribution",
-    granularity: "monthly",
-  });
-  assert.equal(g.res.isError, true);
-  assert.match(
-    g.res.content[0]!.text!,
-    /'granularity' applies only to books-added-over-time/,
-  );
+  for (const libraryIds of [[0], [-1], [1.5]]) {
+    await assert.rejects(
+      call("get_library_statistic", { kind: "library-read", libraryIds }),
+    );
+    await assert.rejects(call("get_library_stats", { libraryIds }));
+  }
   assert.deepEqual(statisticCalls, []);
 });
 
@@ -777,6 +794,54 @@ test("statistics tool descriptions don't claim parameters are ignored", async ()
     const d = descriptions.get(name);
     assert.ok(d, `${name} registered`);
     assert.doesNotMatch(d, /ignor/i, `${name} description`);
+  }
+});
+
+/** The 17 library kinds and the summary BookOrbit v3.13.0 removed. */
+const REMOVED_LIBRARY_KINDS = [
+  "books-added-over-time",
+  "format-distribution",
+  "format-share-over-time",
+  "genre-cooccurrence",
+  "language-distribution",
+  "largest-books",
+  "page-count-distribution",
+  "publication-decade",
+  "publication-year-timeline",
+  "storage-by-format",
+  "top-authors",
+  "top-series",
+  "acquisition-lag-scatter",
+  "library-integrity-gauge",
+  "library-metadata-completeness",
+  "metadata-completeness",
+  "metadata-freshness-gauge",
+  "statistics/summary",
+];
+
+async function toolDescriptions(): Promise<Map<string, string>> {
+  const descriptions = new Map<string, string>();
+  const server = {
+    registerTool(name: string, cfg: { description?: string }) {
+      descriptions.set(name, cfg.description ?? "");
+    },
+  };
+  const dir = await mkdtemp(join(tmpdir(), "bookorbit-tools-"));
+  registerTools(
+    server as never,
+    stubClient(),
+    new BookService(stubClient(), new BookCache(dir)),
+  );
+  return descriptions;
+}
+
+test("library statistics descriptions name no removed kinds or params", async () => {
+  const descriptions = await toolDescriptions();
+  for (const name of ["get_library_stats", "get_library_statistic"]) {
+    const d = descriptions.get(name)!;
+    for (const removed of [...REMOVED_LIBRARY_KINDS, "granularity", "range"]) {
+      assert.ok(!d.includes(removed), `${name} mentions ${removed}`);
+    }
   }
 });
 

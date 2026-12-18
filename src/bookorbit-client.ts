@@ -70,15 +70,12 @@ import type {
   ReadingSessionsPage,
   RelatedBook,
   SeriesSummary,
-  StatisticsSummary,
+  LibraryStatsOverview,
   UserStatisticsSummary,
   UserStatKind,
 } from "./types.js";
 import { UNGUARDED_WIDGET_KINDS } from "./types.js";
-import {
-  unsupportedLibraryStatParam,
-  unsupportedUserStatParam,
-} from "./statistics-params.js";
+import { unsupportedUserStatParam } from "./statistics-params.js";
 import type { TaxonomySummary } from "./api-schemas.js";
 
 /** How similar/related books are looked up (GET /books/{id}/...). */
@@ -1173,9 +1170,15 @@ export class BookOrbitClient {
 
   // --- statistics & libraries (live, uncached) -----------------------------
 
-  /** Library-wide totals. */
-  async getStatisticsSummary(): Promise<StatisticsSummary> {
-    return this.getJson<StatisticsSummary>(`/statistics/summary`);
+  /**
+   * Library-wide totals: the Library Stats overview card (`/statistics/library-overview`,
+   * BookOrbit v3.13.0; `/statistics/summary` is gone). Body passed through as-is.
+   */
+  async getLibraryOverview(libraryIds?: number[]): Promise<LibraryStatsOverview> {
+    const qs = statsParams(libraryIds).toString();
+    return this.getJson<LibraryStatsOverview>(
+      `/statistics/library-overview${qs ? `?${qs}` : ""}`,
+    );
   }
 
   /** The user's personal reading totals. */
@@ -1194,29 +1197,15 @@ export class BookOrbitClient {
   }
 
   /**
-   * One library-wide statistics chart (distributions, timelines, top-N, gauges).
-   * Optionally scoped to `libraryIds`. Only `books-added-over-time` accepts
-   * `granularity`/`range`; BookOrbit rejects them (400) on every other kind, so
-   * they throw here before anything is sent. Pre-aggregated body is passed
-   * through as-is.
+   * One library-wide statistics card or chart, optionally scoped to `libraryIds`. Every
+   * v3.13.0 kind takes `StatisticsFilterQueryDto` (`libraryIds` only), so nothing else is
+   * ever sent. Pre-aggregated body is passed through as-is.
    */
   async getLibraryStatistic(
     kind: LibraryStatKind,
-    opts?: {
-      libraryIds?: number[];
-      granularity?: "monthly" | "yearly";
-      range?: "last-year" | "last-5-years" | "all-time";
-    },
+    opts?: { libraryIds?: number[] },
   ): Promise<unknown> {
-    const refusal = unsupportedLibraryStatParam(kind, {
-      granularity: opts?.granularity,
-      range: opts?.range,
-    });
-    if (refusal) throw new Error(refusal);
-    const params = statsParams(opts?.libraryIds);
-    if (opts?.granularity != null) params.set("granularity", opts.granularity);
-    if (opts?.range != null) params.set("range", opts.range);
-    const qs = params.toString();
+    const qs = statsParams(opts?.libraryIds).toString();
     return this.getJson<unknown>(`/statistics/${kind}${qs ? `?${qs}` : ""}`);
   }
 

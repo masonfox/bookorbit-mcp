@@ -205,43 +205,76 @@ test("suggestMetadata maps kind to path and sends q", async () => {
   assert.equal(calls.at(-1), "GET https://ex.com/api/v1/metadata/genres?q=sci+fi");
 });
 
-test("getLibraryStatistic builds path, repeats libraryIds, and scopes extra params", async () => {
-  const { fetch, calls } = mockFetch(() => json({ items: [], unknownCount: 0 }));
+test("getLibraryStatistic sends only repeated libraryIds", async () => {
+  const { fetch, calls } = mockFetch(() => json({ libraryIds: [], formats: [] }));
   const client = new BookOrbitClient({
     baseUrl: "https://ex.com",
     token: "t",
     fetchImpl: fetch,
   });
 
-  // No opts → bare path.
-  await client.getLibraryStatistic("top-authors");
-  assert.equal(calls.at(-1), "GET https://ex.com/api/v1/statistics/top-authors");
+  // No filter → bare path, no query string.
+  await client.getLibraryStatistic("library-authors");
+  assert.equal(calls.at(-1), "GET https://ex.com/api/v1/statistics/library-authors");
 
-  // libraryIds is repeated (?libraryIds=1&libraryIds=2).
-  await client.getLibraryStatistic("format-distribution", { libraryIds: [1, 2] });
+  // libraryIds is repeated (?libraryIds=1&libraryIds=2) and is the only key.
+  await client.getLibraryStatistic("library-formats", { libraryIds: [1, 2] });
   assert.equal(
     calls.at(-1),
-    "GET https://ex.com/api/v1/statistics/format-distribution?libraryIds=1&libraryIds=2",
+    "GET https://ex.com/api/v1/statistics/library-formats?libraryIds=1&libraryIds=2",
   );
 
-  // granularity/range are forwarded for books-added-over-time (BooksOverTimeQueryDto).
-  await client.getLibraryStatistic("books-added-over-time", {
+  // Retired v3.12 parameters can't reach the wire even if a caller smuggles them in.
+  await client.getLibraryStatistic("genre-distribution", {
     libraryIds: [3],
     granularity: "yearly",
     range: "all-time",
-  });
+  } as never);
   assert.equal(
     calls.at(-1),
-    "GET https://ex.com/api/v1/statistics/books-added-over-time?libraryIds=3&granularity=yearly&range=all-time",
+    "GET https://ex.com/api/v1/statistics/genre-distribution?libraryIds=3",
   );
+});
 
-  // Other kinds use StatisticsFilterQueryDto (libraryIds only): refused, nothing sent.
-  const before = calls.length;
-  await assert.rejects(
-    client.getLibraryStatistic("top-authors", { range: "last-year" }),
-    /'range' applies only to books-added-over-time/,
+test("library overview uses /statistics/library-overview", async () => {
+  const overview = {
+    libraryIds: [1, 3],
+    books: 170,
+    addedThisYear: 12,
+    storageBytes: 297535871,
+    authors: 48,
+    series: 34,
+    publishers: 12,
+    medianScore: 81,
+    lowScoreCount: 4,
+  };
+  const { fetch, calls } = mockFetch(() => json(overview));
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
+
+  assert.deepEqual(await client.getLibraryOverview(), overview);
+  assert.equal(calls.at(-1), "GET https://ex.com/api/v1/statistics/library-overview");
+
+  await client.getLibraryOverview([3]);
+  assert.equal(
+    calls.at(-1),
+    "GET https://ex.com/api/v1/statistics/library-overview?libraryIds=3",
   );
-  assert.equal(calls.length, before);
+  assert.ok(!calls.some((call) => call.includes("/statistics/summary")));
+});
+
+test("getLibraryStats still uses /libraries/:id/stats", async () => {
+  const { fetch, calls } = mockFetch(() => json({ totalBooks: 1 }));
+  const client = new BookOrbitClient({
+    baseUrl: "https://ex.com",
+    token: "t",
+    fetchImpl: fetch,
+  });
+  await client.getLibraryStats(7);
+  assert.equal(calls.at(-1), "GET https://ex.com/api/v1/libraries/7/stats");
 });
 
 test("getUserStatistic forwards days and per-kind extras", async () => {

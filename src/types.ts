@@ -376,18 +376,20 @@ export interface ReadingSessionsPage {
   };
 }
 
-/** GET /statistics/summary — library-wide totals. */
-export interface StatisticsSummary {
-  totalBooks: number;
-  totalAuthors: number;
-  totalSeries: number;
-  totalPublishers: number;
-  totalStorageBytes: number;
-  totalGenres: number;
-  totalLanguages: number;
-  publicationYearMin: number | null;
-  publicationYearMax: number | null;
-  booksAddedThisYear: number;
+/**
+ * GET /statistics/library-overview — the Library Stats overview card (BookOrbit v3.13.0
+ * `LibraryStatsOverviewResponse`). `libraryIds` echoes the libraries it covered.
+ */
+export interface LibraryStatsOverview {
+  libraryIds: number[];
+  books: number;
+  addedThisYear: number;
+  storageBytes: number;
+  authors: number;
+  series: number;
+  publishers: number;
+  medianScore: number | null;
+  lowScoreCount: number;
 }
 
 /** GET /user-statistics/summary — the user's personal reading totals. */
@@ -417,30 +419,27 @@ export const METADATA_FACET_KINDS = [
 export type MetadataFacetKind = (typeof METADATA_FACET_KINDS)[number];
 
 /**
- * Library-wide statistics charts (GET /statistics/{kind}). The value doubles as
- * the URL path segment. `summary` is excluded — it has its own `get_library_stats`
- * tool. Only `books-added-over-time` accepts `granularity`/`range`; BookOrbit
- * rejects them on every other kind (see `statistics-params.ts`).
+ * Library-wide statistics (GET /statistics/{kind}), BookOrbit v3.13.0: the 14 Library Stats
+ * cards (`LIBRARY_STATS_ROUTES`) plus the two surviving charts. The value doubles as the URL
+ * path segment. Every kind takes only `libraryIds` (`StatisticsFilterQueryDto`).
+ * `library-overview` also backs `get_library_stats`.
  */
 export const LIBRARY_STAT_KINDS = [
-  "books-added-over-time",
-  "format-distribution",
-  "format-share-over-time",
+  "library-overview",
+  "library-health",
+  "library-formats",
+  "library-storage",
+  "library-genres",
+  "library-series",
+  "library-published",
+  "library-length",
+  "library-languages",
+  "library-narrators",
+  "library-read",
+  "library-authors",
+  "library-publishers",
+  "library-growth",
   "genre-distribution",
-  "genre-cooccurrence",
-  "language-distribution",
-  "largest-books",
-  "page-count-distribution",
-  "publication-decade",
-  "publication-year-timeline",
-  "storage-by-format",
-  "top-authors",
-  "top-series",
-  "acquisition-lag-scatter",
-  "library-integrity-gauge",
-  "library-metadata-completeness",
-  "metadata-completeness",
-  "metadata-freshness-gauge",
   "metadata-score-distribution",
 ] as const;
 export type LibraryStatKind = (typeof LIBRARY_STAT_KINDS)[number];
