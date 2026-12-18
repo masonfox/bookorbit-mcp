@@ -349,15 +349,25 @@ function mainWithDetectorOutput(f: Fixture, json: object) {
     { mode: 0o755 },
   );
   const line = JSON.stringify(json);
+  const detectorCalls = `${f.root}/detector-calls.txt`;
   const stub = `remote_exec() {
   case "$1" in
     *rev-parse*) printf '%s\\n%s\\n' ${f.mainSha} ${f.mainSha} ;;
-    *check-bookorbit-version*) printf '%s\\n%s\\n' 'pq-kex banner' '${line}' ;;
+    *check-bookorbit-version*)
+      printf '%s\\n' "$1" >> "${detectorCalls}"
+      printf '%s\\n%s\\n' 'pq-kex banner' '${line}' ;;
     git*) : ;;
     *) return 99 ;;
   esac
 }`;
   const r = sourced(`${stub}\nmain`, { ...fixtureEnv(f), HERMES_BIN: hermes });
+
+  // The exact command main sent is detector_command's, which never commits.
+  const expected = sourced("detector_command", fixtureEnv(f));
+  assert.equal(expected.status, 0, expected.stderr);
+  const sent = readFileSync(detectorCalls, "utf8");
+  assert.equal(sent, `${expected.stdout}\n`);
+  assert.doesNotMatch(sent, /--commit/);
   return { r, hermesCalls };
 }
 
