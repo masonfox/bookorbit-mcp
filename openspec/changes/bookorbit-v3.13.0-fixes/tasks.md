@@ -39,10 +39,10 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 7. Coverage review and version watch (D2)
 
-- [ ] 7.1 Write `docs/coverage-review-2026-12-v3.13.md` in the v3.12 format: Outcome, Breakages (B1-B3), Fixes made (G1, D1, series sort, version), Gaps (every added route group from the catalog diff in decision.md), and the two audit corrections, word for word in substance:
+- [x] 7.1 Write `docs/coverage-review-2026-12-v3.13.md` in the v3.12 format: Outcome, Breakages (B1-B3), Fixes made (G1, D1, series sort, version), Gaps (every added route group from the catalog diff in decision.md), and the two audit corrections, word for word in substance:
   - (a) the story-guide and `ai/jobs` routes are "API keys refused" (`apiKeyForbidden`, via `@InteractiveOnly`), not "App Attest only";
   - (b) the claim that PDF page bookmarks need no new MCP surface rests on a route diff only (no new bookmark route); payloads were not checked.
-- [ ] 7.2 Test first: in `test/version-watch.test.ts`, add that the committed `.bookorbit-version-watch.json` `trackedVersion` has a `docs/coverage-review-*-<major.minor>.md` that names it. Then set `trackedVersion: "v3.13.0"`, `trackedAt` to the commit date and `trackedNote` to point to the v3.13 review. Leave `lastChecked*`/`lastGapAudit*` alone, as the runbook says. Update `docs/api/README.md`'s audit note.
+- [x] 7.2 Test first: in `test/version-watch.test.ts`, add that the committed `.bookorbit-version-watch.json` `trackedVersion` has a `docs/coverage-review-*-<major.minor>.md` that names it. Then set `trackedVersion: "v3.13.0"`, `trackedAt` to the commit date and `trackedNote` to point to the v3.13 review. Leave `lastChecked*`/`lastGapAudit*` alone, as the runbook says. Update `docs/api/README.md`'s audit note.
 
 ## 8. Version 0.4.0-fox.4
 

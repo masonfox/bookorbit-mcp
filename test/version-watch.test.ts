@@ -1,9 +1,17 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { commitStateFile, compareVersions } from "../scripts/check-bookorbit-version.mts";
 import { sanitizedGitEnv } from "./git-env.js";
 
@@ -123,5 +131,30 @@ test("version tags with leading zeros are rejected", () => {
   assert.throws(
     () => compareVersions("v3.11.0", "v03.11.0"),
     /expected a vX\.Y\.Z version tag/,
+  );
+});
+
+test("tracked version has a coverage review", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const state = JSON.parse(readFileSync(join(root, STATE), "utf8")) as {
+    trackedVersion: string;
+    trackedNote: string;
+  };
+  assert.equal(state.trackedVersion, "v3.13.0");
+  const minor = /^v(\d+\.\d+)\.\d+$/.exec(state.trackedVersion)?.[1];
+  assert.ok(minor, state.trackedVersion);
+  const reviews = readdirSync(join(root, "docs")).filter((name) =>
+    new RegExp(`^coverage-review-.*-v${minor.replace(".", "\\.")}\\.md$`).test(name),
+  );
+  assert.ok(reviews.length > 0, `a docs/coverage-review-*-v${minor}.md exists`);
+  assert.ok(
+    reviews.some((name) =>
+      readFileSync(join(root, "docs", name), "utf8").includes(state.trackedVersion),
+    ),
+    `a v${minor} coverage review names ${state.trackedVersion}`,
+  );
+  assert.ok(
+    reviews.some((name) => state.trackedNote.includes(name)),
+    "trackedNote points to the review",
   );
 });
