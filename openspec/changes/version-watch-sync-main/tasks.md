@@ -24,3 +24,7 @@
 
 - [x] 5.1 Dry run: scratch clone at the stale `2798f9b` (`trackedVersion v3.10.0`), synced by the wrapper's `sync_checkout` against the real GitHub origin to `7c932cd`, then the real detector against the GitHub API: `{"gapAuditNeeded":true,"trackedVersion":"v3.12.0","latestVersion":"v3.13.0",...}`, commit count unchanged (174), only an on-disk state-file edit.
 - [x] 5.2 `npm ci` and the five CI checks: format:check, lint, typecheck, build pass; `npm test` 635/635 pass (two consecutive runs; one earlier run hit the pre-existing `cache.test.ts` EPERM flake).
+
+## 6. Review fixes
+
+- [x] 6.1 Apply the multi-review findings, one commit each with its regression test: F (runbook names both `sync step failed` and `sync check failed`), B (`refs/remotes/origin/main` in checkout/reset/rev-parse), A (HEAD check needs two 40-hex lines that match), E (`--git-dir=.git --work-tree=.` so git never acts on an enclosing repo), D (`validate_target` allowlists the path and alias before any `ssh` call), C (`Set-Location -LiteralPath ... -ErrorAction Stop` in one double-quoted `-Command`), G (the main-flow test checks the exact detector command sent). `test/version-watch-cron.test.ts` now has 18 tests (was 8).
