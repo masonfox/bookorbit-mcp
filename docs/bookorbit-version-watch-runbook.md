@@ -77,9 +77,10 @@ are therefore exactly `origin/main`'s on every run. Consequences:
   `lastCheckedAt`/`lastCheckedVersion` exist only on disk until the next sync discards them;
   the run log is the record of each check. `trackedVersion` advances only when the audit task
   merges its own PR (task body step 4).
-- **A failed sync fails the run.** If the fetch, checkout, reset or HEAD check fails, the
-  wrapper logs `ERROR: sync step failed: ...`, exits non-zero and does not run the detector,
-  rather than reporting against a possibly stale baseline.
+- **A failed sync fails the run.** If the fetch, checkout, reset or `rev-parse` command
+  fails, the wrapper logs `ERROR: sync step failed: ...`; if `rev-parse` succeeds but HEAD is
+  not `origin/main`, it logs `ERROR: sync check failed: ...`. Either way it exits non-zero and
+  does not run the detector, rather than reporting against a possibly stale baseline.
 - **Old local commits are not deleted.** `--detach` leaves the worktree's old
   `bookorbit-version-watch` branch ref (with its local-only check-ins) untouched; delete it by
   hand once no longer wanted.
@@ -220,7 +221,8 @@ this one). Ops needs only:
 3. Point `BOOKORBIT_VERSION_WATCH_LOG` (or accept the default
    `~/Library/Logs/bookorbit-version-watch.log`) at wherever ops' log-review convention
    expects it, and wire the "non-zero exit" signal into whatever alerting ops uses for other
-   launchd jobs. A failed sync logs `ERROR: sync step failed: ...` and exits non-zero.
+   launchd jobs. A failed sync logs `ERROR: sync step failed: ...` (a git command failed) or
+   `ERROR: sync check failed: ...` (HEAD is not `origin/main` afterwards) and exits non-zero.
 4. Run it once manually (`bash bookorbit-version-cron.sh`) before trusting the schedule, per
    `t_111c6c27`'s own acceptance criteria. Expect a `synced ... to origin/main (<sha>)` log
    line, then a JSON line whose `trackedVersion` is `origin/main`'s (`v3.12.0` today). With
