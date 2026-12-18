@@ -50,9 +50,9 @@ log() {
 validate_target() {
   local path_re='^[A-Za-z0-9 _./:-]+$' alias_re='^[A-Za-z0-9][A-Za-z0-9._@-]*$' err=""
   if ! [[ "$WIN_REPO_PATH" =~ $path_re ]]; then
-    err="BOOKORBIT_WIN_REPO_PATH may contain only letters, digits, spaces and _ . / : - (forward slashes): $WIN_REPO_PATH"
+    err="BOOKORBIT_WIN_REPO_PATH may contain only letters, digits, spaces and _ . / : - (forward slashes); the rejected value is not shown"
   elif ! [[ "$SSH_ALIAS" =~ $alias_re ]]; then
-    err="BOOKORBIT_SSH_ALIAS must start with a letter or digit and contain only letters, digits and . _ @ -: $SSH_ALIAS"
+    err="BOOKORBIT_SSH_ALIAS must start with a letter or digit and contain only letters, digits and . _ @ -; the rejected value is not shown"
   fi
   if [ -z "$err" ]; then
     return 0

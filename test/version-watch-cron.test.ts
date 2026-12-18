@@ -442,6 +442,26 @@ for (const [name, override] of [
   });
 }
 
+for (const [name, override] of [
+  ["path", { BOOKORBIT_WIN_REPO_PATH: "C:/bad\nFAKE synced" }],
+  ["alias", { BOOKORBIT_SSH_ALIAS: "pc\nFAKE synced" }],
+] as const) {
+  test(`a rejected ${name} is not echoed, so it cannot forge log lines`, (t) => {
+    const f = staleFixture(t);
+    const calls = `${f.root}/calls.txt`;
+    const record = `remote_exec() { printf '%s\\n' "$1" >> "${calls}"; }`;
+    const r = sourced(`${record}\nsync_checkout`, { ...fixtureEnv(f), ...override });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /ERROR: BOOKORBIT_(WIN_REPO_PATH|SSH_ALIAS)/);
+    assert.doesNotMatch(r.stderr, /FAKE synced/);
+    const log = readFileSync(f.log, "utf8");
+    assert.doesNotMatch(log, /FAKE synced/);
+    assert.equal(log.trim().split("\n").length, 1);
+    assert.match(log, /^\S+ ERROR: BOOKORBIT_(WIN_REPO_PATH|SSH_ALIAS) /);
+    assert.equal(existsSync(calls), false);
+  });
+}
+
 test("sourcing the wrapper runs nothing and keeps strict mode", (t) => {
   const root = mkdtempSync(join(tmpdir(), "version-watch-cron-src-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
