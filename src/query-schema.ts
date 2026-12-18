@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { isMetadataProviderKey } from "./metadata-providers.js";
 
-/**
- * Public query vocabulary audited against BookOrbit v3.10.0 query.ts and group-rule.validator.ts,
- * plus the v3.13.0 CAWPILE rule and sort fields.
- */
+/** Public query vocabulary audited against BookOrbit v3.10.0 query.ts and group-rule.validator.ts. */
+// ---- fork: BookOrbit v3.13 ----
+// Also covers the v3.13.0 CAWPILE rule and sort fields.
+// ---- end fork: BookOrbit v3.13 ----
 const fieldOperators: Record<string, readonly string[]> = {
   title: [
     "contains",
