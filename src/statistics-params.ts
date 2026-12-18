@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { USER_STAT_KINDS, type UserStatKind } from "./types.js";
+import { isDateKey } from "./query-schema.js";
 
 /**
  * Which optional query parameters each statistics route accepts. BookOrbit
@@ -68,21 +69,12 @@ export const READING_STATS_PERIOD_PATTERN = /^(\d{4}|last-12-months)$/;
 export const STOP_STAGES = ["before-25", "25-to-50", "50-to-75", "after-75"] as const;
 export const STOP_MEDIA = ["all", "reading", "listening"] as const;
 
-const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** A real calendar date as `YYYY-MM-DD` (BookOrbit's `isDateKey`; year 0 is refused). */
-export function isDateKey(value: string): boolean {
-  const match = DATE_KEY_PATTERN.exec(value);
-  if (!match) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  if (year === 0) return false;
-  const date = new Date(Date.UTC(2000, month - 1, day));
-  date.setUTCFullYear(year);
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() + 1 === month &&
-    date.getUTCDate() === day
-  );
+/**
+ * A real calendar date as `YYYY-MM-DD` for `reading-day`. BookOrbit's server `isDateKey` also
+ * refuses year 0, which the shared query-schema check accepts.
+ */
+export function isReadingDayKey(value: string): boolean {
+  return isDateKey(value) && !value.startsWith("0000-");
 }
 
 /**
@@ -91,7 +83,7 @@ export function isDateKey(value: string): boolean {
  */
 export function userStatisticPath(kind: UserStatKind, day?: string): string {
   if (kind === "reading-day") {
-    if (day == null || !isDateKey(day)) {
+    if (day == null || !isReadingDayKey(day)) {
       throw new Error(`'day' must be a real YYYY-MM-DD date for reading-day.`);
     }
     return `/user-statistics/reading-day/${day}`;
@@ -164,7 +156,7 @@ export function userStatRefusal(
   if (period != null && !READING_STATS_PERIOD_PATTERN.test(String(period))) {
     return `'period' must be a four-digit year or last-12-months, not ${JSON.stringify(period)}.`;
   }
-  if (day != null && !isDateKey(String(day))) {
+  if (day != null && !isReadingDayKey(String(day))) {
     return `'day' must be a real YYYY-MM-DD date, not ${JSON.stringify(day)}.`;
   }
   return null;

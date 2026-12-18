@@ -5,7 +5,7 @@ import {
   READING_STATS_PERIOD_PATTERN,
   USER_STAT_PARAM_KINDS,
   USER_STAT_REQUIRED_PARAMS,
-  isDateKey,
+  isReadingDayKey,
   missingUserStatParam,
   unsupportedUserStatParam,
   userStatRefusal,
@@ -133,7 +133,7 @@ test("period and day validation", () => {
     assert.ok(!READING_STATS_PERIOD_PATTERN.test(bad), bad);
   }
   for (const ok of ["2026-12-01", "2024-02-29", "0001-01-01"]) {
-    assert.ok(isDateKey(ok), ok);
+    assert.ok(isReadingDayKey(ok), ok);
   }
   for (const bad of [
     "2026-02-30",
@@ -142,7 +142,7 @@ test("period and day validation", () => {
     "2026-13-01",
     "2026-1-01",
   ]) {
-    assert.ok(!isDateKey(bad), bad);
+    assert.ok(!isReadingDayKey(bad), bad);
   }
   assert.match(
     userStatRefusal("reading-year", { period: "2026-01" }) ?? "",

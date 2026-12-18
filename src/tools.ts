@@ -38,7 +38,7 @@ import {
   READING_STATS_PERIOD_PATTERN,
   STOP_MEDIA,
   STOP_STAGES,
-  isDateKey,
+  isReadingDayKey,
   libraryIdsSchema,
   userStatRefusal,
 } from "./statistics-params.js";
@@ -936,7 +936,7 @@ export function registerTools(
           ),
         day: z
           .string()
-          .refine(isDateKey, "Use a real YYYY-MM-DD date.")
+          .refine(isReadingDayKey, "Use a real YYYY-MM-DD date.")
           .optional()
           .describe("Required for reading-day, and only for it: the day as YYYY-MM-DD."),
         stage: z
