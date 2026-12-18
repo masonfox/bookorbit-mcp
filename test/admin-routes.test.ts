@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ROUTE_CATALOG,
+  ROUTE_CATALOG_VERSION,
   checkPath,
   findRoute,
   matchRoutes,
@@ -27,8 +28,8 @@ function allowed(check: PathCheck) {
   return check as Extract<PathCheck, { ok: true }>;
 }
 
-test("catalog holds 1031 entries with all six fields", () => {
-  assert.equal(ROUTE_CATALOG.length, 1031);
+test("catalog holds 1021 entries with all six fields", () => {
+  assert.equal(ROUTE_CATALOG.length, 1021);
   for (const route of ROUTE_CATALOG) {
     assert.deepEqual(Object.keys(route), [
       "method",
@@ -46,6 +47,21 @@ test("catalog holds 1031 entries with all six fields", () => {
     assert.equal(typeof route.apiKeyForbidden, "boolean");
   }
   assert.ok(!ROUTE_CATALOG.some((route) => route.path.startsWith("/kobo/:deviceToken")));
+});
+
+test("catalog is the v3.13.0 one", () => {
+  assert.equal(ROUTE_CATALOG_VERSION, "v3.13.0");
+  assert.equal(ROUTE_CATALOG.filter((route) => route.apiKeyForbidden).length, 126);
+  assert.equal(ROUTE_CATALOG.filter((route) => route.readKeySafe).length, 25);
+  assert.ok(
+    entry("GET", "/statistics/library-overview"),
+    "library-overview card present",
+  );
+  assert.equal(entry("GET", "/statistics/summary"), undefined, "summary removed");
+  assert.equal(entry("POST", "/statistics/books/query")?.readKeySafe, true);
+  // Story guides and AI jobs are interactive-only in v3.13.0 (API keys refused).
+  assert.equal(entry("GET", "/books/:bookId/story-guide")?.apiKeyForbidden, true);
+  assert.equal(entry("GET", "/ai/jobs")?.apiKeyForbidden, true);
 });
 
 test("catalog includes the four @Sse routes as GET", () => {
@@ -249,7 +265,7 @@ test("checkPath allows unknown routes with a not-in-catalog warning", () => {
   const check = allowed(checkPath("GET", "/does-not-exist"));
   assert.equal(check.path, "/does-not-exist");
   assert.equal(check.route, undefined);
-  assert.match(check.warning ?? "", /not found in the BookOrbit v3.12.0 route catalog/);
+  assert.match(check.warning ?? "", /not found in the BookOrbit v3.13.0 route catalog/);
 
   const write = allowed(checkPath("PUT", "/does-not-exist/9"));
   assert.match(write.warning ?? "", /PUT \/does-not-exist\/9/);

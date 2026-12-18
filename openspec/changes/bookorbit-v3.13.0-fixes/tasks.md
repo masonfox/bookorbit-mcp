@@ -17,7 +17,8 @@ Each numbered group is one commit. Each fix commit adds its regression test firs
 
 ## 3. Catalog regeneration (D1)
 
-- [ ] 3.1 Regenerate `src/admin-routes.json` from `v3.13.0` (expect 1021 / 126 `apiKeyForbidden` / 25 `readKeySafe`) and run it twice to confirm byte-identical output. Set `ROUTE_CATALOG_VERSION = "v3.13.0"`. Update `test/admin-routes.test.ts`: count 1021, `GET /statistics/library-overview` present, `GET /statistics/summary` absent, `GET /books/:bookId/story-guide` and `GET /ai/jobs` `apiKeyForbidden`. Update the catalog lines in the README and CLAUDE.md. Recheck the pinned lock fields in `admin-schema.ts` against v3.13.0 (CLAUDE.md upgrade rule).
+- [x] 3.1 Regenerate `src/admin-routes.json` from `v3.13.0` (expect 1021 / 126 `apiKeyForbidden` / 25 `readKeySafe`) and run it twice to confirm byte-identical output. Set `ROUTE_CATALOG_VERSION = "v3.13.0"`. Update `test/admin-routes.test.ts`: count 1021, `GET /statistics/library-overview` present, `GET /statistics/summary` absent, `GET /books/:bookId/story-guide` and `GET /ai/jobs` `apiKeyForbidden`. Update the catalog lines in the README and CLAUDE.md. Recheck the pinned lock fields in `admin-schema.ts` against v3.13.0 (CLAUDE.md upgrade rule).
+  - Done: `v3.13.0` (`c79c0a5`) gave 1021 routes, 126 `apiKeyForbidden`, 25 `readKeySafe`; a second run was byte-identical (`cmp`). `BOOK_METADATA_LOCK_FIELDS` in v3.13.0 matches `admin-schema.ts` exactly.
 
 ## 4. Library statistics (B1, B2)
 

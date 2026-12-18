@@ -28,7 +28,8 @@ export const MAX_BULK_REFRESH_BOOK_IDS = 200;
 
 /**
  * The lockable metadata fields, copied from BookOrbit
- * `packages/types/src/metadata-lock.ts@v3.10.0` (`BOOK_METADATA_LOCK_FIELDS`).
+ * `packages/types/src/metadata-lock.ts@v3.10.0` (`BOOK_METADATA_LOCK_FIELDS`); rechecked unchanged
+ * against v3.13.0.
  * Re-check this list when retargeting a newer BookOrbit version.
  */
 export const BOOK_METADATA_LOCK_FIELDS = [

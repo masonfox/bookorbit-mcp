@@ -963,7 +963,7 @@
     "handler": "AiJobsController.list",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -971,7 +971,7 @@
     "handler": "AiJobsController.act",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "GET",
@@ -3428,7 +3428,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "GET",
@@ -3436,7 +3436,7 @@
     "handler": "StoryGuidesController.status",
     "permissions": [],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -3446,7 +3446,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -3456,27 +3456,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/books/:bookId/story-guide/export",
-    "handler": "StoryGuideFilesController.describe",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/books/:bookId/story-guide/file",
-    "handler": "StoryGuideFilesController.file",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -3486,17 +3466,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "POST",
-    "path": "/books/:bookId/story-guide/previous/restore",
-    "handler": "StoryGuideFilesController.restore",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -3506,7 +3476,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "GET",
@@ -3546,6 +3516,22 @@
     "method": "GET",
     "path": "/books/:id/author-books",
     "handler": "RecommendationController.getAuthorBooks",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "DELETE",
+    "path": "/books/:id/cawpile",
+    "handler": "BookController.removeCawpile",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "PUT",
+    "path": "/books/:id/cawpile",
+    "handler": "BookController.saveCawpile",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
@@ -3727,6 +3713,14 @@
     "permissions": [
       "library_edit_metadata"
     ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/books/:id/read-aloud-sync",
+    "handler": "BookController.getReadAloudSync",
+    "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -4052,7 +4046,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -4062,7 +4056,7 @@
       "library_generate_story_guide"
     ],
     "readKeySafe": false,
-    "apiKeyForbidden": false
+    "apiKeyForbidden": true
   },
   {
     "method": "POST",
@@ -4657,6 +4651,14 @@
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": true
+  },
+  {
+    "method": "POST",
+    "path": "/dashboard/widgets/stream",
+    "handler": "DashboardController.streamWidgets",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
   },
   {
     "method": "GET",
@@ -5543,6 +5545,16 @@
     "path": "/health",
     "handler": "HealthController.check",
     "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/health/collation-mismatch",
+    "handler": "HealthController.hasCollationMismatch",
+    "permissions": [
+      "manage_app_settings"
+    ],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
@@ -7719,6 +7731,22 @@
     "apiKeyForbidden": false
   },
   {
+    "method": "DELETE",
+    "path": "/reading-history/:attemptId/cawpile",
+    "handler": "ReadingHistoryController.removeCawpile",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "PUT",
+    "path": "/reading-history/:attemptId/cawpile",
+    "handler": "ReadingHistoryController.saveCawpile",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
     "method": "GET",
     "path": "/reading-history/:attemptId/marks",
     "handler": "ReadingHistoryController.marks",
@@ -7920,6 +7948,42 @@
   },
   {
     "method": "GET",
+    "path": "/series/:seriesId/issue-dates",
+    "handler": "SeriesController.findIssueDates",
+    "permissions": [
+      "library_edit_metadata"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "PUT",
+    "path": "/series/:seriesId/issue-dates",
+    "handler": "SeriesController.updateIssueDates",
+    "permissions": [
+      "library_edit_metadata"
+    ],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/series/:seriesId/years",
+    "handler": "SeriesController.findYears",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/series/counts",
+    "handler": "SeriesController.countByKind",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
     "path": "/server-fonts",
     "handler": "ServerFontController.list",
     "permissions": [],
@@ -8113,43 +8177,19 @@
     "apiKeyForbidden": false
   },
   {
-    "method": "GET",
-    "path": "/statistics/acquisition-lag-scatter",
-    "handler": "StatisticsController.getAcquisitionLagScatter",
+    "method": "POST",
+    "path": "/statistics/books/jump-buckets",
+    "handler": "StatisticsController.queryLensJumpBuckets",
     "permissions": [],
-    "readKeySafe": false,
+    "readKeySafe": true,
     "apiKeyForbidden": false
   },
   {
-    "method": "GET",
-    "path": "/statistics/books-added-over-time",
-    "handler": "StatisticsController.getBooksAddedOverTime",
+    "method": "POST",
+    "path": "/statistics/books/query",
+    "handler": "StatisticsController.queryLensBooks",
     "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/format-distribution",
-    "handler": "StatisticsController.getFormatDistribution",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/format-share-over-time",
-    "handler": "StatisticsController.getFormatShareOverTime",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/genre-cooccurrence",
-    "handler": "StatisticsController.getGenreCooccurrence",
-    "permissions": [],
-    "readKeySafe": false,
+    "readKeySafe": true,
     "apiKeyForbidden": false
   },
   {
@@ -8162,48 +8202,112 @@
   },
   {
     "method": "GET",
-    "path": "/statistics/language-distribution",
-    "handler": "StatisticsController.getLanguageDistribution",
+    "path": "/statistics/library-authors",
+    "handler": "StatisticsController.getLibraryAuthors",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/statistics/largest-books",
-    "handler": "StatisticsController.getLargestBooks",
+    "path": "/statistics/library-formats",
+    "handler": "StatisticsController.getLibraryFormats",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/statistics/library-integrity-gauge",
-    "handler": "StatisticsController.getLibraryIntegrityGauge",
+    "path": "/statistics/library-genres",
+    "handler": "StatisticsController.getLibraryGenres",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/statistics/library-metadata-completeness",
-    "handler": "StatisticsController.getLibraryMetadataCompleteness",
+    "path": "/statistics/library-growth",
+    "handler": "StatisticsController.getLibraryGrowth",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/statistics/metadata-completeness",
-    "handler": "StatisticsController.getMetadataCompleteness",
+    "path": "/statistics/library-health",
+    "handler": "StatisticsController.getLibraryHealth",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/statistics/metadata-freshness-gauge",
-    "handler": "StatisticsController.getMetadataFreshnessGauge",
+    "path": "/statistics/library-languages",
+    "handler": "StatisticsController.getLibraryLanguages",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-length",
+    "handler": "StatisticsController.getLibraryLength",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-narrators",
+    "handler": "StatisticsController.getLibraryNarrators",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-overview",
+    "handler": "StatisticsController.getLibraryOverview",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-published",
+    "handler": "StatisticsController.getLibraryPublished",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-publishers",
+    "handler": "StatisticsController.getLibraryPublishers",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-read",
+    "handler": "StatisticsController.getLibraryRead",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-series",
+    "handler": "StatisticsController.getLibrarySeries",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/statistics/library-storage",
+    "handler": "StatisticsController.getLibraryStorage",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
@@ -8215,172 +8319,6 @@
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/page-count-distribution",
-    "handler": "StatisticsController.getPageCountDistribution",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/publication-decade",
-    "handler": "StatisticsController.getPublicationDecade",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/publication-year-timeline",
-    "handler": "StatisticsController.getPublicationYearTimeline",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/storage-by-format",
-    "handler": "StatisticsController.getStorageByFormat",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/summary",
-    "handler": "StatisticsController.getSummary",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/top-authors",
-    "handler": "StatisticsController.getTopAuthors",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/statistics/top-series",
-    "handler": "StatisticsController.getTopSeries",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/export",
-    "handler": "StoryGuideExportsController.download",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": true,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/export/preview",
-    "handler": "StoryGuideExportsController.preview",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": true,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "DELETE",
-    "path": "/story-guides/imports",
-    "handler": "StoryGuideImportsController.removeGroup",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "GET",
-    "path": "/story-guides/imports",
-    "handler": "StoryGuideImportsController.list",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/imports",
-    "handler": "StoryGuideImportsController.create",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "DELETE",
-    "path": "/story-guides/imports/:id",
-    "handler": "StoryGuideImportsController.remove",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "GET",
-    "path": "/story-guides/imports/:id",
-    "handler": "StoryGuideImportsController.find",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/imports/:id/book",
-    "handler": "StoryGuideImportsController.moveTo",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/imports/:id/decide",
-    "handler": "StoryGuideImportsController.decide",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/imports/:id/wait",
-    "handler": "StoryGuideImportsController.wait",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
-  },
-  {
-    "method": "POST",
-    "path": "/story-guides/imports/decide",
-    "handler": "StoryGuideImportsController.decideAll",
-    "permissions": [
-      "library_generate_story_guide"
-    ],
-    "readKeySafe": false,
-    "apiKeyForbidden": true
   },
   {
     "method": "GET",
@@ -9034,120 +8972,64 @@
   },
   {
     "method": "GET",
-    "path": "/user-statistics/author-genre-chord",
-    "handler": "UserStatisticsController.getAuthorGenreChord",
+    "path": "/user-statistics/finished-books",
+    "handler": "UserStatisticsController.getFinishedBooks",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/completion-latency",
-    "handler": "UserStatisticsController.getCompletionLatency",
+    "path": "/user-statistics/genre-hours",
+    "handler": "UserStatisticsController.getGenreHours",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/completion-race",
-    "handler": "UserStatisticsController.getCompletionRace",
+    "path": "/user-statistics/nightstand",
+    "handler": "UserStatisticsController.getNightstand",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/completion-timeline",
-    "handler": "UserStatisticsController.getCompletionTimeline",
+    "path": "/user-statistics/reading-calendar",
+    "handler": "UserStatisticsController.getReadingCalendar",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/daily-reading",
-    "handler": "UserStatisticsController.getDailyReading",
+    "path": "/user-statistics/reading-day/:day",
+    "handler": "UserStatisticsController.getReadingDay",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/favorite-days",
-    "handler": "UserStatisticsController.getFavoriteDays",
+    "path": "/user-statistics/reading-rhythm",
+    "handler": "UserStatisticsController.getReadingRhythm",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/genre-reading-time",
-    "handler": "UserStatisticsController.getGenreReadingTime",
+    "path": "/user-statistics/reading-year",
+    "handler": "UserStatisticsController.getReadingYear",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
   },
   {
     "method": "GET",
-    "path": "/user-statistics/goal-trajectory",
-    "handler": "UserStatisticsController.getGoalTrajectory",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/peak-hours",
-    "handler": "UserStatisticsController.getPeakHours",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/progress-funnel",
-    "handler": "UserStatisticsController.getProgressFunnel",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/reading-heatmap",
-    "handler": "UserStatisticsController.getReadingHeatmap",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/reading-pace",
-    "handler": "UserStatisticsController.getReadingPace",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/reading-source-distribution",
-    "handler": "UserStatisticsController.getReadingSourceDistribution",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/reading-survival",
-    "handler": "UserStatisticsController.getReadingSurvival",
-    "permissions": [],
-    "readKeySafe": false,
-    "apiKeyForbidden": false
-  },
-  {
-    "method": "GET",
-    "path": "/user-statistics/session-archetypes",
-    "handler": "UserStatisticsController.getSessionArchetypes",
+    "path": "/user-statistics/session-length",
+    "handler": "UserStatisticsController.getSessionLength",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
@@ -9172,6 +9054,22 @@
     "method": "GET",
     "path": "/user-statistics/summary",
     "handler": "UserStatisticsController.getSummary",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/user-statistics/where-you-stop",
+    "handler": "UserStatisticsController.getWhereYouStop",
+    "permissions": [],
+    "readKeySafe": false,
+    "apiKeyForbidden": false
+  },
+  {
+    "method": "GET",
+    "path": "/user-statistics/where-you-stop/books",
+    "handler": "UserStatisticsController.getStoppedBooks",
     "permissions": [],
     "readKeySafe": false,
     "apiKeyForbidden": false
