@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -111,7 +112,11 @@ interface Fixture {
  * point at the stale commit, so an unqualified `origin/main` would resolve to it.
  */
 function staleFixture(t: { after: (fn: () => void) => void }): Fixture {
-  const root = fwd(mkdtempSync(join(tmpdir(), "version-watch-cron-")));
+  // The long path: the wrapper rejects 8.3 short names such as `USERNA~1` (`~` is not an
+  // allowed path character).
+  const root = fwd(
+    realpathSync.native(mkdtempSync(join(tmpdir(), "version-watch-cron-"))),
+  );
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const origin = `${root}/origin.git`;
   const seed = `${root}/seed`;
@@ -391,6 +396,36 @@ test("no task without a gap", (t) => {
   assert.equal(existsSync(hermesCalls), false);
   assert.match(readFileSync(f.log, "utf8"), /nothing to do/);
 });
+
+for (const [name, override] of [
+  [
+    "a command substitution in the path",
+    { BOOKORBIT_WIN_REPO_PATH: "C:/x/$(touch pwned)" },
+  ],
+  ["a cmd variable in the path", { BOOKORBIT_WIN_REPO_PATH: "C:/x/%USERNAME%" }],
+  ["a cmd separator in the path", { BOOKORBIT_WIN_REPO_PATH: "C:/x/a&b" }],
+  ["a PowerShell wildcard in the path", { BOOKORBIT_WIN_REPO_PATH: "C:/x/[a]" }],
+  ["a quote in the path", { BOOKORBIT_WIN_REPO_PATH: "C:/x/it's" }],
+  ["an ssh option as the alias", { BOOKORBIT_SSH_ALIAS: "-oProxyCommand=x" }],
+] as const) {
+  test(`${name} is rejected before anything is sent`, (t) => {
+    const f = staleFixture(t);
+    const calls = `${f.root}/calls.txt`;
+    const hermes = `${f.root}/hermes`;
+    writeFileSync(hermes, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const record = `remote_exec() { printf '%s\\n' "$1" >> "${calls}"; }`;
+    const env = { ...fixtureEnv(f), HERMES_BIN: hermes, ...override };
+
+    const viaMain = sourced(`${record}\nmain`, env);
+    assert.notEqual(viaMain.status, 0);
+    assert.match(viaMain.stderr, /ERROR: BOOKORBIT_(WIN_REPO_PATH|SSH_ALIAS)/);
+    const viaSync = sourced(`${record}\nsync_checkout`, env);
+    assert.notEqual(viaSync.status, 0);
+    assert.match(viaSync.stderr, /ERROR: BOOKORBIT_(WIN_REPO_PATH|SSH_ALIAS)/);
+    assert.equal(existsSync(calls), false);
+    assert.equal(git(f.clone, "rev-parse", "HEAD"), f.staleSha);
+  });
+}
 
 test("sourcing the wrapper runs nothing and keeps strict mode", (t) => {
   const root = mkdtempSync(join(tmpdir(), "version-watch-cron-src-"));

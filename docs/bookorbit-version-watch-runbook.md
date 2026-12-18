@@ -96,8 +96,11 @@ walking up to an enclosing repository; `.git` may be a file, as in a linked work
 
 **Configuration.** `BOOKORBIT_SSH_ALIAS` (default `pc`) and `BOOKORBIT_WIN_REPO_PATH`
 (default the worktree path above) select the target; the defaults are the Mac mini
-deployment's values, so the repo copy deploys unchanged. The path must not contain quote
-characters. `BOOKORBIT_VERSION_WATCH_LOG` and `HERMES_BIN` work as before.
+deployment's values, so the repo copy deploys unchanged. The path may contain only letters,
+digits, spaces and `_ . / : -`, with forward slashes (no quotes, `$`, `%`, `&`, `[`, `~` or
+backslashes, which the remote shells would interpret); the alias must start with a letter or
+digit and contain only letters, digits and `. _ @ -`. Anything else fails the run before any
+`ssh` call. `BOOKORBIT_VERSION_WATCH_LOG` and `HERMES_BIN` work as before.
 
 ### 1. Version detection signal
 

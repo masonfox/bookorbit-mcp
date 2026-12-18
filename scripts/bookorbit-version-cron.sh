@@ -41,6 +41,29 @@ log() {
   printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" | tee -a "$LOG_FILE"
 }
 
+# Checks the target settings before anything is sent. The path is interpolated into command
+# lines run by the remote shell (cmd, PowerShell or bash) and into a PowerShell
+# single-quoted string, so it is limited to characters none of them expand: letters, digits,
+# space, _ . / : - (forward slashes only). The alias must not start with '-', so ssh cannot
+# read it as an option. Returns non-zero with an ERROR on stderr (and in the log, if its
+# directory exists) when either is invalid.
+validate_target() {
+  local path_re='^[A-Za-z0-9 _./:-]+$' alias_re='^[A-Za-z0-9][A-Za-z0-9._@-]*$' err=""
+  if ! [[ "$WIN_REPO_PATH" =~ $path_re ]]; then
+    err="BOOKORBIT_WIN_REPO_PATH may contain only letters, digits, spaces and _ . / : - (forward slashes): $WIN_REPO_PATH"
+  elif ! [[ "$SSH_ALIAS" =~ $alias_re ]]; then
+    err="BOOKORBIT_SSH_ALIAS must start with a letter or digit and contain only letters, digits and . _ @ -: $SSH_ALIAS"
+  fi
+  if [ -z "$err" ]; then
+    return 0
+  fi
+  echo "ERROR: $err" >&2
+  if [ -d "$(dirname "$LOG_FILE")" ]; then
+    printf '%s ERROR: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$err" >>"$LOG_FILE"
+  fi
+  return 1
+}
+
 # Runs one command line on the Windows PC. ssh exits with the remote command's status.
 # Tests redefine this to run the same command line locally.
 remote_exec() {
@@ -63,6 +86,7 @@ remote_git() {
 # named origin/main. Returns non-zero, after logging the failed step, on any failure.
 sync_checkout() {
   local step out lines head_sha main_sha
+  validate_target || return 1
   for step in \
     "fetch origin +refs/heads/main:refs/remotes/origin/main" \
     "checkout --force --detach refs/remotes/origin/main" \
@@ -102,6 +126,8 @@ json_field() {
 }
 
 main() {
+  validate_target || return 1
+
   # cron/launchd run with a minimal PATH that usually doesn't include the hermes CLI — resolve
   # it explicitly rather than relying on `hermes` being found, per the hermes-agent skill.
   HERMES_BIN="${HERMES_BIN:-$HOME/.hermes/hermes-agent/.hermes/bin/hermes}"
@@ -112,13 +138,6 @@ main() {
     echo "ERROR: hermes CLI not found (checked \$HERMES_BIN and PATH)" >&2
     return 1
   fi
-  case "$WIN_REPO_PATH" in
-    *\"* | *\'*)
-      echo "ERROR: BOOKORBIT_WIN_REPO_PATH must not contain quote characters" >&2
-      return 1
-      ;;
-  esac
-
   mkdir -p "$(dirname "$LOG_FILE")"
   log "bookorbit-version-watch: starting weekly check ($SSH_ALIAS:$WIN_REPO_PATH)"
 
