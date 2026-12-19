@@ -35,8 +35,12 @@ import {
 } from "./tool-inputs.js";
 import { smartScopeBooksInputShape } from "./query-schema.js";
 import {
-  unsupportedLibraryStatParam,
-  unsupportedUserStatParam,
+  READING_STATS_PERIOD_PATTERN,
+  STOP_MEDIA,
+  STOP_STAGES,
+  isReadingDayKey,
+  libraryIdsSchema,
+  userStatRefusal,
 } from "./statistics-params.js";
 import type { BookService } from "./book-service.js";
 import {
@@ -136,6 +140,9 @@ export function registerTools(
           // ---- fork: BookOrbit v3.11 ----
           ratingExact: exactRating(b),
           // ---- end fork: BookOrbit v3.11 ----
+          // ---- fork: BookOrbit v3.13 ----
+          ...("cawpile" in b && { cawpile: b.cawpile ?? null }),
+          // ---- end fork: BookOrbit v3.13 ----
           personalNote: b.personalNote,
           pageCount: b.pageCount,
           isbn10: b.isbn10,
@@ -829,13 +836,19 @@ export function registerTools(
 
       title: "Get library statistics",
       description:
-        "Get library-wide totals: number of books, authors, series, publishers, genres, " +
-        "languages, total storage, the publication-year range, and books added this year.",
-      inputSchema: {},
+        "Get library-wide totals, BookOrbit's Library Stats overview " +
+        "(GET /statistics/library-overview): books, addedThisYear, storageBytes, authors, " +
+        "series, publishers, medianScore (0-100 metadata score, null when none) and " +
+        "lowScoreCount, plus the libraryIds it covered. For genre, language and " +
+        "publication-year breakdowns use get_library_statistic with library-genres, " +
+        "library-languages or library-published.",
+      inputSchema: {
+        libraryIds: libraryIdsSchema(),
+      },
     },
-    async () =>
+    async ({ libraryIds }) =>
       guard(async () => {
-        return ok(await client.getStatisticsSummary());
+        return ok(await client.getLibraryOverview(libraryIds));
       }),
   );
 
@@ -863,50 +876,27 @@ export function registerTools(
 
       title: "Get a library statistic",
       description:
-        "Get one pre-aggregated, library-wide statistics chart (not the user's personal " +
-        "reading — use get_reading_statistic for that; for headline totals use " +
-        "get_library_stats). Pick a 'kind':\n" +
-        "- Distributions: format-distribution, genre-distribution, language-distribution, " +
-        "publication-decade, page-count-distribution, storage-by-format.\n" +
-        "- Top-N & rankings: top-authors, top-series, largest-books.\n" +
-        "- Timelines: books-added-over-time, publication-year-timeline, format-share-over-time.\n" +
-        "- Relationships: genre-cooccurrence, acquisition-lag-scatter.\n" +
-        "- Metadata health: metadata-completeness, library-metadata-completeness, " +
-        "metadata-score-distribution, metadata-freshness-gauge, library-integrity-gauge.\n" +
-        "Optionally restrict to one or more libraryIds (every kind). 'granularity' and 'range' " +
-        "are accepted only by books-added-over-time; supplying either with another kind is " +
-        "refused before sending (BookOrbit rejects it with 400).",
+        "Get one pre-aggregated, library-wide statistics card (BookOrbit's Library Stats; " +
+        "not the user's personal reading, use get_reading_statistic for that; for headline " +
+        "totals use get_library_stats). Pick a 'kind':\n" +
+        "- Overview and health: library-overview (headline totals), library-health (metadata " +
+        "score grades, freshness, missing fields, missing files), metadata-score-distribution.\n" +
+        "- Files: library-formats (books per format), library-storage (bytes per format, " +
+        "biggest books), library-length (page and listening-length bins).\n" +
+        "- Content: library-genres, genre-distribution, library-languages, library-series, " +
+        "library-published (books per publication year), library-narrators.\n" +
+        "- People: library-authors (top authors), library-publishers (top publishers).\n" +
+        "- Activity: library-read (the user's finished/reading/paused/not-started counts), " +
+        "library-growth (books added per month by format).\n" +
+        "Every kind accepts only libraryIds; each answer names the libraries it covered.",
       inputSchema: {
         kind: z.enum(LIBRARY_STAT_KINDS).describe("Which library statistic to fetch."),
-        libraryIds: z
-          .array(z.number().int())
-          .optional()
-          .describe(
-            "Restrict the aggregation to these library ids (default: all visible).",
-          ),
-        granularity: z
-          .enum(["monthly", "yearly"])
-          .optional()
-          .describe(
-            "Only for books-added-over-time (refused otherwise). Default monthly.",
-          ),
-        range: z
-          .enum(["last-year", "last-5-years", "all-time"])
-          .optional()
-          .describe(
-            "Only for books-added-over-time (refused otherwise). Default all-time.",
-          ),
+        libraryIds: libraryIdsSchema(),
       },
     },
-    async ({ kind, libraryIds, granularity, range }) =>
+    async ({ kind, libraryIds }) =>
       guard(async () => {
-        const refusal = unsupportedLibraryStatParam(kind, { granularity, range });
-        if (refusal) return fail(`${refusal}\nNo request was sent.`);
-        const data = await client.getLibraryStatistic(kind, {
-          libraryIds,
-          granularity,
-          range,
-        });
+        const data = await client.getLibraryStatistic(kind, { libraryIds });
         return ok({ kind, data });
       }),
   );
@@ -918,34 +908,48 @@ export function registerTools(
 
       title: "Get a reading statistic",
       description:
-        "Get one pre-aggregated chart of the signed-in user's personal reading activity " +
-        "(derived from reading sessions + progress; for library-wide analytics use " +
-        "get_library_statistic). Pick a 'kind':\n" +
-        "- Activity over time: daily-reading, reading-heatmap, completion-timeline.\n" +
-        "- When they read: peak-hours (by hour), favorite-days (by weekday), " +
-        "session-timeline (one ISO week), session-archetypes.\n" +
-        "- Pace & finishing: reading-pace, completion-latency, completion-race, " +
-        "reading-survival, progress-funnel, goal-trajectory.\n" +
-        "- Breakdowns: genre-reading-time, author-genre-chord, reading-source-distribution.\n" +
-        "Optionally restrict to libraryIds (every kind). Other parameters are accepted per " +
-        "kind: 'days' (trailing look-back window) and 'comparePrevious' by every kind except " +
-        "session-timeline (only progress-funnel uses comparePrevious); 'year'/'week' only by " +
-        "session-timeline; 'goalBooks' only by goal-trajectory. Any other combination is " +
-        "refused before sending (BookOrbit rejects it with 400).",
+        "Get one pre-aggregated card of the signed-in user's personal reading (BookOrbit's " +
+        "My Reading, from reading sessions and progress; for library-wide analytics use " +
+        "get_library_statistic, for headline totals get_reading_stats). Pick a 'kind':\n" +
+        "- The year: reading-year (totals for the period), reading-calendar (reading per day), " +
+        "reading-day (one day's sessions; needs 'day'), reading-rhythm (when they read), " +
+        "session-length.\n" +
+        "- Books: nightstand (books in play), finished-books, genre-hours (time per genre).\n" +
+        "- Stopping: where-you-stop (where unfinished books stall), where-you-stop-books (the " +
+        "books at one stage; needs 'stage', at most 50 books).\n" +
+        "- A week: session-timeline (one ISO week of sessions).\n" +
+        "Every kind accepts libraryIds. Other parameters apply per kind: 'period' to every " +
+        "kind except session-timeline and reading-day; 'day' only to reading-day; 'stage' and " +
+        "'medium' only to where-you-stop-books; 'year'/'week' only to session-timeline. A " +
+        "misplaced or missing parameter is refused before sending (BookOrbit rejects it " +
+        "with 400).",
       inputSchema: {
         kind: z.enum(USER_STAT_KINDS).describe("Which reading statistic to fetch."),
-        libraryIds: z
-          .array(z.number().int())
-          .optional()
-          .describe("Restrict to these library ids (default: all visible)."),
-        days: z
-          .number()
-          .int()
-          .min(1)
-          .max(3650)
+        libraryIds: libraryIdsSchema(),
+        period: z
+          .string()
+          .regex(READING_STATS_PERIOD_PATTERN, "Use a four-digit year or last-12-months.")
           .optional()
           .describe(
-            "Trailing look-back window in days. Per-kind default; refused for session-timeline.",
+            "A four-digit year (e.g. '2026') or 'last-12-months'. Default: the current year " +
+              "in the user's time zone. Not for session-timeline or reading-day.",
+          ),
+        day: z
+          .string()
+          .refine(isReadingDayKey, "Use a real YYYY-MM-DD date.")
+          .optional()
+          .describe("Required for reading-day, and only for it: the day as YYYY-MM-DD."),
+        stage: z
+          .enum(STOP_STAGES)
+          .optional()
+          .describe(
+            "Required for where-you-stop-books, and only for it: how far in the books stopped.",
+          ),
+        medium: z
+          .enum(STOP_MEDIA)
+          .optional()
+          .describe(
+            "Only for where-you-stop-books: all (default), reading or listening.",
           ),
         year: z
           .number()
@@ -961,39 +965,20 @@ export function registerTools(
           .max(53)
           .optional()
           .describe("Only for session-timeline: ISO week number. Default current."),
-        comparePrevious: z
-          .boolean()
-          .optional()
-          .describe(
-            "Used by progress-funnel: also compute the previous window. Default false. " +
-              "Refused for session-timeline.",
-          ),
-        goalBooks: z
-          .number()
-          .int()
-          .min(1)
-          .max(240)
-          .optional()
-          .describe("Only for goal-trajectory: annual books goal. Default 12."),
       },
     },
-    async ({ kind, libraryIds, days, year, week, comparePrevious, goalBooks }) =>
+    async ({ kind, libraryIds, period, day, stage, medium, year, week }) =>
       guard(async () => {
-        const refusal = unsupportedUserStatParam(kind, {
-          days,
-          comparePrevious,
-          year,
-          week,
-          goalBooks,
-        });
+        const refusal = userStatRefusal(kind, { period, day, stage, medium, year, week });
         if (refusal) return fail(`${refusal}\nNo request was sent.`);
         const data = await client.getUserStatistic(kind, {
           libraryIds,
-          days,
+          period,
+          day,
+          stage,
+          medium,
           year,
           week,
-          comparePrevious,
-          goalBooks,
         });
         return ok({ kind, data });
       }),

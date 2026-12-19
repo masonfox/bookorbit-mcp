@@ -77,7 +77,7 @@ export const seriesInputShape = {
 export const seriesBooksInputShape = {
   ...browseShape,
   libraryId: positiveId.optional(),
-  sort: z.enum(["seriesIndex", "title", "addedAt"]).optional(),
+  sort: z.enum(["seriesIndex", "title", "addedAt", "publishedDate"]).optional(),
   order: direction,
   collapseLinked,
 };

@@ -2,6 +2,9 @@ import { z } from "zod";
 import { isMetadataProviderKey } from "./metadata-providers.js";
 
 /** Public query vocabulary audited against BookOrbit v3.10.0 query.ts and group-rule.validator.ts. */
+// ---- fork: BookOrbit v3.13 ----
+// Also covers the v3.13.0 CAWPILE rule and sort fields.
+// ---- end fork: BookOrbit v3.13 ----
 const fieldOperators: Record<string, readonly string[]> = {
   title: [
     "contains",
@@ -138,7 +141,52 @@ const fieldOperators: Record<string, readonly string[]> = {
   audioCover: ["isMissing", "isPresent"],
   lockStatus: ["isLocked", "isUnlocked"],
   seriesStatus: ["isUpNext"],
+  // ---- fork: BookOrbit v3.13 ----
+  // CAWPILE ratings (the requesting user's own, per book).
+  cawpileKind: ["eq", "notEq"],
+  ...Object.fromEntries(
+    [
+      "cawpileScore",
+      "cawpileC",
+      "cawpileA",
+      "cawpileW",
+      "cawpileP",
+      "cawpileI",
+      "cawpileL",
+      "cawpileE",
+    ].map((field) => [
+      field,
+      ["eq", "notEq", "gt", "gte", "lt", "lte", "between", "isEmpty", "isNotEmpty"],
+    ]),
+  ),
+  // ---- end fork: BookOrbit v3.13 ----
 };
+// ---- fork: BookOrbit v3.13 ----
+/** BookOrbit v3.13.0 `CAWPILE_RULE_FIELDS`. */
+const CAWPILE_RULE_FIELDS = new Set([
+  "cawpileScore",
+  "cawpileKind",
+  "cawpileC",
+  "cawpileA",
+  "cawpileW",
+  "cawpileP",
+  "cawpileI",
+  "cawpileL",
+  "cawpileE",
+]);
+/** A CAWPILE score rule value: a number from 1 to 10 with at most one decimal place. */
+function isCawpileScoreRuleValue(value: unknown): boolean {
+  return (
+    typeof value === "number" && Number.isInteger(value * 10) && value >= 1 && value <= 10
+  );
+}
+/** A CAWPILE slot rule value: a whole number from 1 to 10. */
+function isCawpileSlotRuleValue(value: unknown): boolean {
+  return (
+    typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 10
+  );
+}
+// ---- end fork: BookOrbit v3.13 ----
 const sortFields = [
   "relevance",
   "author",
@@ -163,6 +211,17 @@ const sortFields = [
   "random",
   "language",
   "metadataScore",
+  // ---- fork: BookOrbit v3.13 ----
+  // CAWPILE_SORT_FIELDS (cawpileKind is not sortable).
+  "cawpileScore",
+  "cawpileC",
+  "cawpileA",
+  "cawpileW",
+  "cawpileP",
+  "cawpileI",
+  "cawpileL",
+  "cawpileE",
+  // ---- end fork: BookOrbit v3.13 ----
 ];
 /** `format` rule values: file formats plus the read-along and plain EPUB edition keys. */
 export const BOOK_FILTER_FORMATS = [
@@ -313,6 +372,25 @@ const ruleSchema = z
       issue("operator", "Operator is not valid for this field");
     if (r.provider && !["communityRating", "communityRatingCount"].includes(r.field))
       issue("provider", "Provider is only supported on community rating rules");
+    // ---- fork: BookOrbit v3.13 ----
+    if (CAWPILE_RULE_FIELDS.has(r.field)) {
+      // Mirrors BookOrbit's checkCawpileValue: numbers must be JSON numbers.
+      if (r.operator === "isEmpty" || r.operator === "isNotEmpty") return;
+      if (r.field === "cawpileKind") {
+        if (r.value !== "fiction" && r.value !== "nonfiction")
+          issue("value", "CAWPILE kind rules require 'fiction' or 'nonfiction'");
+        return;
+      }
+      const score = r.field === "cawpileScore";
+      const valid = score ? isCawpileScoreRuleValue : isCawpileSlotRuleValue;
+      const message = score
+        ? "CAWPILE score rules require a number from 1 to 10 with at most one decimal place"
+        : "CAWPILE slot rules require a whole number from 1 to 10";
+      if (!valid(r.value)) issue("value", message);
+      if (r.operator === "between" && !valid(r.valueTo)) issue("valueTo", message);
+      return;
+    }
+    // ---- end fork: BookOrbit v3.13 ----
     if (custom) {
       if (Array.isArray(r.value)) issue("value", "Custom fields require a scalar value");
       if (["gt", "gte", "lt", "lte"].includes(r.operator) && typeof r.value !== "number")

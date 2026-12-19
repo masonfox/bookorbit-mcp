@@ -1,40 +1,96 @@
-import { USER_STAT_KINDS, type LibraryStatKind, type UserStatKind } from "./types.js";
+import { z } from "zod";
+import { USER_STAT_KINDS, type UserStatKind } from "./types.js";
+import { isDateKey } from "./query-schema.js";
 
 /**
- * Which optional query parameters each statistics chart route accepts. BookOrbit
+ * Which optional query parameters each statistics route accepts. BookOrbit
  * validates queries with `forbidNonWhitelisted`, so a parameter the route's DTO
  * doesn't declare is rejected with 400 rather than ignored. `libraryIds` is
- * accepted by every kind and isn't listed. Both the client and the tools check
- * against these tables so they can't drift.
+ * accepted by every kind and isn't listed. Every `/statistics/{kind}` route takes
+ * `StatisticsFilterQueryDto` (`libraryIds` only), so the library kinds have no table.
+ * Both the client and the tools check against these tables so they can't drift.
  */
 
-/** Extra `/statistics/{kind}` parameters (`BooksOverTimeQueryDto`); every other kind uses `StatisticsFilterQueryDto`. */
-export type LibraryStatParam = "granularity" | "range";
+/**
+ * The `libraryIds` filter shared by every statistics tool: repeated `libraryIds=<id>` keys.
+ * Library ids are serial, so only positive integers are accepted.
+ */
+export function libraryIdsSchema() {
+  return z
+    .array(z.number().int().positive())
+    .optional()
+    .describe(
+      "Restrict to these library ids. When omitted, BookOrbit counts every library the user " +
+        "can see except those they hide from Statistics; an explicit id still counts a " +
+        "hidden library.",
+    );
+}
 
-export const LIBRARY_STAT_PARAM_KINDS: Record<
-  LibraryStatParam,
-  readonly LibraryStatKind[]
-> = {
-  granularity: ["books-added-over-time"],
-  range: ["books-added-over-time"],
-};
+/** Extra `/user-statistics/{kind}` parameters (BookOrbit v3.13.0 DTOs). */
+export type UserStatParam = "period" | "day" | "stage" | "medium" | "year" | "week";
 
-/** Extra `/user-statistics/{kind}` parameters. */
-export type UserStatParam = "days" | "comparePrevious" | "year" | "week" | "goalBooks";
-
-/** Kinds served with `UserDailyReadingQueryDto` (`days`, `comparePrevious`). */
-const DAILY_READING_DTO_KINDS = USER_STAT_KINDS.filter((k) => k !== "session-timeline");
+/** Kinds served with `ReadingStatsQueryDto` (`period`). */
+const READING_STATS_DTO_KINDS = [
+  "reading-year",
+  "reading-calendar",
+  "reading-rhythm",
+  "nightstand",
+  "finished-books",
+  "genre-hours",
+  "where-you-stop",
+  "session-length",
+] as const satisfies readonly UserStatKind[];
 
 export const USER_STAT_PARAM_KINDS: Record<UserStatParam, readonly UserStatKind[]> = {
-  // UserDailyReadingQueryDto, and UserGoalTrajectoryQueryDto which extends it.
-  days: DAILY_READING_DTO_KINDS,
-  comparePrevious: DAILY_READING_DTO_KINDS,
-  // UserSessionTimelineQueryDto (extends UserStatisticsFilterQueryDto: no days).
+  // ReadingStatsQueryDto, and StoppedBooksQueryDto which extends it.
+  period: [...READING_STATS_DTO_KINDS, "where-you-stop-books"],
+  // Path parameter of /user-statistics/reading-day/:day.
+  day: ["reading-day"],
+  // StoppedBooksQueryDto.
+  stage: ["where-you-stop-books"],
+  medium: ["where-you-stop-books"],
+  // UserSessionTimelineQueryDto.
   year: ["session-timeline"],
   week: ["session-timeline"],
-  // UserGoalTrajectoryQueryDto.
-  goalBooks: ["goal-trajectory"],
 };
+
+/** Parameters a kind cannot be sent without. */
+export const USER_STAT_REQUIRED_PARAMS: Partial<
+  Record<UserStatKind, readonly UserStatParam[]>
+> = {
+  "reading-day": ["day"],
+  "where-you-stop-books": ["stage"],
+};
+
+/** `ReadingStatsQueryDto.period`: a four-digit year or `last-12-months`. */
+export const READING_STATS_PERIOD_PATTERN = /^(\d{4}|last-12-months)$/;
+
+/** `StoppedBooksQueryDto` values. */
+export const STOP_STAGES = ["before-25", "25-to-50", "50-to-75", "after-75"] as const;
+export const STOP_MEDIA = ["all", "reading", "listening"] as const;
+
+/**
+ * A real calendar date as `YYYY-MM-DD` for `reading-day`. BookOrbit's server `isDateKey` also
+ * refuses year 0, which the shared query-schema check accepts.
+ */
+export function isReadingDayKey(value: string): boolean {
+  return isDateKey(value) && !value.startsWith("0000-");
+}
+
+/**
+ * The request path of a reading kind. The value doubles as the path segment, except
+ * `reading-day` (`reading-day/<day>`) and `where-you-stop-books` (`where-you-stop/books`).
+ */
+export function userStatisticPath(kind: UserStatKind, day?: string): string {
+  if (kind === "reading-day") {
+    if (day == null || !isReadingDayKey(day)) {
+      throw new Error(`'day' must be a real YYYY-MM-DD date for reading-day.`);
+    }
+    return `/user-statistics/reading-day/${day}`;
+  }
+  if (kind === "where-you-stop-books") return "/user-statistics/where-you-stop/books";
+  return `/user-statistics/${kind}`;
+}
 
 function describeKinds(kinds: readonly string[], all: readonly string[]): string {
   if (kinds.length === 1) return `only to ${kinds[0]}`;
@@ -64,18 +120,44 @@ function firstUnsupported<P extends string, K extends string>(
   return null;
 }
 
-/** A refusal message when `supplied` holds a parameter this library kind rejects, else null. */
-export function unsupportedLibraryStatParam(
-  kind: LibraryStatKind,
-  supplied: Partial<Record<LibraryStatParam, unknown>>,
-): string | null {
-  return firstUnsupported(kind, LIBRARY_STAT_PARAM_KINDS, [], supplied);
-}
-
 /** A refusal message when `supplied` holds a parameter this reading kind rejects, else null. */
 export function unsupportedUserStatParam(
   kind: UserStatKind,
   supplied: Partial<Record<UserStatParam, unknown>>,
 ): string | null {
   return firstUnsupported(kind, USER_STAT_PARAM_KINDS, USER_STAT_KINDS, supplied);
+}
+
+/** A refusal message when `supplied` lacks a parameter this reading kind requires, else null. */
+export function missingUserStatParam(
+  kind: UserStatKind,
+  supplied: Partial<Record<UserStatParam, unknown>>,
+): string | null {
+  for (const param of USER_STAT_REQUIRED_PARAMS[kind] ?? []) {
+    if (supplied[param] == null) {
+      return `'${param}' is required for ${kind}; BookOrbit rejects the request without it.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Every pre-send check for a reading kind: misplaced or missing parameters and invalid
+ * `period`/`day` values. Returns the first refusal message, or null.
+ */
+export function userStatRefusal(
+  kind: UserStatKind,
+  supplied: Partial<Record<UserStatParam, unknown>>,
+): string | null {
+  const refusal =
+    unsupportedUserStatParam(kind, supplied) ?? missingUserStatParam(kind, supplied);
+  if (refusal) return refusal;
+  const { period, day } = supplied;
+  if (period != null && !READING_STATS_PERIOD_PATTERN.test(String(period))) {
+    return `'period' must be a four-digit year or last-12-months, not ${JSON.stringify(period)}.`;
+  }
+  if (day != null && !isReadingDayKey(String(day))) {
+    return `'day' must be a real YYYY-MM-DD date, not ${JSON.stringify(day)}.`;
+  }
+  return null;
 }

@@ -25,6 +25,17 @@ export interface BookFile {
   durationSeconds: number | null;
 }
 
+// ---- fork: BookOrbit v3.13 ----
+/** BookOrbit v3.13.0 `CawpileRating`: the user's CAWPILE rating of a book or a read. */
+export interface CawpileRating {
+  variant: "fiction" | "nonfiction";
+  /** Seven slots, each a whole number from 1 to 10. */
+  scores: { c: number; a: number; w: number; p: number; i: number; l: number; e: number };
+  /** 1 to 10, at most one decimal place. */
+  score: number;
+}
+// ---- end fork: BookOrbit v3.13 ----
+
 /** Full book detail (GET /books/{id}) — only the fields we use are typed. */
 export interface BookDetail {
   id: number;
@@ -40,6 +51,10 @@ export interface BookDetail {
   /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
   ratingExact?: number | null;
   // ---- end fork: BookOrbit v3.11 ----
+  // ---- fork: BookOrbit v3.13 ----
+  /** v3.13+: the user's CAWPILE rating, or null when none. */
+  cawpile?: CawpileRating | null;
+  // ---- end fork: BookOrbit v3.13 ----
   personalNote?: string | null;
   personalNoteUpdatedAt?: string | null;
   pageCount?: number | null;
@@ -376,18 +391,20 @@ export interface ReadingSessionsPage {
   };
 }
 
-/** GET /statistics/summary — library-wide totals. */
-export interface StatisticsSummary {
-  totalBooks: number;
-  totalAuthors: number;
-  totalSeries: number;
-  totalPublishers: number;
-  totalStorageBytes: number;
-  totalGenres: number;
-  totalLanguages: number;
-  publicationYearMin: number | null;
-  publicationYearMax: number | null;
-  booksAddedThisYear: number;
+/**
+ * GET /statistics/library-overview — the Library Stats overview card (BookOrbit v3.13.0
+ * `LibraryStatsOverviewResponse`). `libraryIds` echoes the libraries it covered.
+ */
+export interface LibraryStatsOverview {
+  libraryIds: number[];
+  books: number;
+  addedThisYear: number;
+  storageBytes: number;
+  authors: number;
+  series: number;
+  publishers: number;
+  medianScore: number | null;
+  lowScoreCount: number;
 }
 
 /** GET /user-statistics/summary — the user's personal reading totals. */
@@ -417,59 +434,51 @@ export const METADATA_FACET_KINDS = [
 export type MetadataFacetKind = (typeof METADATA_FACET_KINDS)[number];
 
 /**
- * Library-wide statistics charts (GET /statistics/{kind}). The value doubles as
- * the URL path segment. `summary` is excluded — it has its own `get_library_stats`
- * tool. Only `books-added-over-time` accepts `granularity`/`range`; BookOrbit
- * rejects them on every other kind (see `statistics-params.ts`).
+ * Library-wide statistics (GET /statistics/{kind}), BookOrbit v3.13.0: the 14 Library Stats
+ * cards (`LIBRARY_STATS_ROUTES`) plus the two surviving charts. The value doubles as the URL
+ * path segment. Every kind takes only `libraryIds` (`StatisticsFilterQueryDto`).
+ * `library-overview` also backs `get_library_stats`.
  */
 export const LIBRARY_STAT_KINDS = [
-  "books-added-over-time",
-  "format-distribution",
-  "format-share-over-time",
+  "library-overview",
+  "library-health",
+  "library-formats",
+  "library-storage",
+  "library-genres",
+  "library-series",
+  "library-published",
+  "library-length",
+  "library-languages",
+  "library-narrators",
+  "library-read",
+  "library-authors",
+  "library-publishers",
+  "library-growth",
   "genre-distribution",
-  "genre-cooccurrence",
-  "language-distribution",
-  "largest-books",
-  "page-count-distribution",
-  "publication-decade",
-  "publication-year-timeline",
-  "storage-by-format",
-  "top-authors",
-  "top-series",
-  "acquisition-lag-scatter",
-  "library-integrity-gauge",
-  "library-metadata-completeness",
-  "metadata-completeness",
-  "metadata-freshness-gauge",
   "metadata-score-distribution",
 ] as const;
 export type LibraryStatKind = (typeof LIBRARY_STAT_KINDS)[number];
 
 /**
- * Personal reading-statistics charts (GET /user-statistics/{kind}). The value
- * doubles as the URL path segment. `summary` is excluded — it has its own
- * `get_reading_stats` tool. Each kind accepts only its DTO's parameters
- * (`statistics-params.ts`): `session-timeline` takes `year`/`week` but not
- * `days`; `goal-trajectory` adds `goalBooks`; only `progress-funnel` uses
- * `comparePrevious`, though every kind but `session-timeline` accepts it.
+ * Personal reading statistics (GET /user-statistics/...), BookOrbit v3.13.0: the session
+ * timeline and the unguarded My Reading cards. The value doubles as the path segment, except
+ * `reading-day` (`reading-day/<day>`) and `where-you-stop-books` (`where-you-stop/books`).
+ * `summary` has its own `get_reading_stats` tool. The `activity-*` routes are left out: they
+ * carry `@RequireAppAttest`. Each kind accepts only its DTO's parameters
+ * (`statistics-params.ts`).
  */
 export const USER_STAT_KINDS = [
-  "daily-reading",
-  "reading-heatmap",
-  "reading-pace",
-  "peak-hours",
-  "favorite-days",
   "session-timeline",
-  "session-archetypes",
-  "completion-timeline",
-  "completion-latency",
-  "completion-race",
-  "progress-funnel",
-  "reading-survival",
-  "goal-trajectory",
-  "genre-reading-time",
-  "author-genre-chord",
-  "reading-source-distribution",
+  "reading-year",
+  "reading-calendar",
+  "reading-day",
+  "reading-rhythm",
+  "nightstand",
+  "finished-books",
+  "genre-hours",
+  "where-you-stop",
+  "where-you-stop-books",
+  "session-length",
 ] as const;
 export type UserStatKind = (typeof USER_STAT_KINDS)[number];
 
@@ -646,6 +655,10 @@ export interface ReadingAttemptsPage {
     /** v3.11+: the half-star value, or null for a whole star; fall back to rating. */
     ratingExact?: number | null;
     // ---- end fork: BookOrbit v3.11 ----
+    // ---- fork: BookOrbit v3.13 ----
+    /** v3.13+: this read's CAWPILE rating, or null when none. */
+    cawpile?: CawpileRating | null;
+    // ---- end fork: BookOrbit v3.13 ----
     totalSessions: number;
     totalSeconds: number;
     createdAt: string;

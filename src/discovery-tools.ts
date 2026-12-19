@@ -66,7 +66,10 @@ export function registerDiscoveryTools(server: McpServer, client: BookOrbitClien
       title: "Query books",
       annotations: READ_ONLY_ANNOTATIONS,
       description:
-        "Browse books with text search, nested AND/OR filters, sorting and 1-based pagination. Resolve facet names with suggest_metadata and custom field IDs with list_custom_metadata_fields. Reuse randomSeed across random-sorted pages. collectionOrder sorting requires collection context and is not supported here.",
+        "Browse books with text search, nested AND/OR filters, sorting and 1-based pagination. Resolve facet names with suggest_metadata and custom field IDs with list_custom_metadata_fields. Reuse randomSeed across random-sorted pages. collectionOrder sorting requires collection context and is not supported here." +
+        // ---- fork: BookOrbit v3.13 ----
+        " The user's own CAWPILE ratings can be filtered (cawpileScore, cawpileKind fiction/nonfiction, slots cawpileC/A/W/P/I/L/E; numbers 1-10, score with one decimal) and sorted (cawpileScore and the slots).",
+      // ---- end fork: BookOrbit v3.13 ----
       inputSchema: queryBooksInputShape,
     },
     async (args) =>

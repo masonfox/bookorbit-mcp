@@ -70,13 +70,13 @@ browse view.
 **Path params:** `seriesId` (integer) — the series id.
 **Query params:**
 
-| Param       | Type    | Default       | Description                               |
-| ----------- | ------- | ------------- | ----------------------------------------- |
-| `page`      | integer | `0`           | Zero-based page index.                    |
-| `size`      | integer | `50`          | Page size, `1`–`100`.                     |
-| `sort`      | string  | `seriesIndex` | One of `seriesIndex`, `title`, `addedAt`. |
-| `order`     | string  | `asc`         | `asc` or `desc`.                          |
-| `libraryId` | integer | —             | Restrict to one accessible library.       |
+| Param       | Type    | Default       | Description                                                                                                          |
+| ----------- | ------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `page`      | integer | `0`           | Zero-based page index.                                                                                               |
+| `size`      | integer | `50`          | Page size, `1`–`100`.                                                                                                |
+| `sort`      | string  | `seriesIndex` | One of `seriesIndex`, `title`, `addedAt`, `publishedDate` (v3.13.0 `SERIES_BOOK_SORTS`; useful for magazine issues). |
+| `order`     | string  | `asc`         | `asc` or `desc`.                                                                                                     |
+| `libraryId` | integer | —             | Restrict to one accessible library.                                                                                  |
 
 **Returns:** `application/json` — `{ items: BookCard[], total, page, size, seriesInfo }`. Responds
 `404` if the series is not found in an accessible library (when `libraryId` is given and the series
